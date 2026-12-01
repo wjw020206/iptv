@@ -28,7 +28,7 @@ const BULK_FUNCTIONS = [
   'toggleExtractorBulkItem', 'setExtractorBulkSection', 'setExtractorBulkAll', 'resetExtractorBulk',
   'syncExtractorBulkBase', 'applyExtractorBulk', 'extractorBulkBlocked',
 ]
-const SHARED_FUNCTIONS = ['escapeHtml', 'extractorCategories', 'applyExtractorResult', 'isBuiltInSubscription', 'builtInSubscriptionChannelCount']
+const SHARED_FUNCTIONS = ['escapeHtml', 'extractorCategories', 'radioRegionSections', 'applyExtractorResult', 'isBuiltInSubscription', 'builtInSubscriptionChannelCount']
 
 // 模块清单仿 getState()：分类齐全，海外两个默认关；gdtv 故意不带 category，应按免账号处理
 const MODULES = [
@@ -106,7 +106,7 @@ function bulkHarness(initialState, { post } = {}) {
   }
   const h = { statuses, posts, reloads, externalRenders, modal, body, elements, opener, closeButton, toolButtons, nextReloadState: null }
   const context = vm.createContext({
-    document,
+    selectedSourceTab: 1, document,
     setTimeout: fn => fn(),
     showStatus: (message, type) => statuses.push([message, type]),
     extractorPost: async request => {
@@ -148,7 +148,7 @@ await check('分类元数据抽成 extractorCategories：卡片区与弹窗共�
   assert.ok(start > 0)
   const block = admin.slice(start, admin.indexOf('];', start))
   const ids = [...block.matchAll(/id: '([^']+)'/g)].map(match => match[1])
-  assert.deepEqual(ids, ['account', 'live', 'standard', 'overseas'])
+  assert.deepEqual(ids, ['account', 'live', 'standard', 'radio', 'overseas'])
   const render = functionSource('renderExtractors')
   assert.match(render, /const categories = extractorCategories\(\);/)
   assert.doesNotMatch(render, /const categories = \[/, '分类只能有一份')
@@ -158,7 +158,7 @@ await check('分类元数据抽成 extractorCategories：卡片区与弹窗共�
   const context = vm.createContext({})
   vm.runInContext(functionSource('extractorCategories'), context)
   assert.deepEqual(plain(context.extractorCategories()).map(c => [c.id, c.title]),
-    [['account', '账号与授权'], ['live', '网络直播平台'], ['standard', '免账号模块'], ['overseas', '海外']])
+    [['account', '账号与授权'], ['live', '网络直播平台'], ['standard', '免账号模块'], ['radio', '广播'], ['overseas', '海外']])
 })
 
 await check('弹窗标记沿用提醒列表的模式：dialog 语义、关闭按钮、Esc 与遮罩关闭、提示文案', () => {
@@ -210,6 +210,23 @@ await check('快照与分节：缺省内置源视为开，分类顺序同卡片�
   ])
   // 没有模块的分类不出空节
   assert.deepEqual(plain(h.context.extractorBulkSections({ modules: [{ id: 'x', name: 'X', category: 'live' }] })).map(s => s.id), ['live', '__builtin'])
+})
+
+await check('广播与电视页分别批量操作，只提交当前页的模块', async () => {
+  const state = stateOf()
+  for (const [id, region, regionIsArea] of [['hongkong', '香港', true], ['guangdong', '广东', true], ['korea', '韩国', false]]) {
+    state.modules.push({ id: 'radio-' + id, name: region + '广播', category: 'radio', region, regionIsArea, enabled: true })
+  }
+  const h = bulkHarness(state)
+  assert.ok(!h.context.extractorBulkSections(state).flatMap(section => section.items).some(item => item.id.startsWith('radio-')))
+  h.context.selectedSourceTab = 3
+  h.context.openExtractorBulk()
+  assert.deepEqual(plain(h.context.extractorBulkSections(state)).map(section => [section.title, section.items.map(i => i.id)]), [
+    ['中国大陆', ['radio-guangdong']], ['港澳台', ['radio-hongkong']], ['海外', ['radio-korea']],
+  ])
+  h.context.setExtractorBulkSection(h.section('radio-hmt').buttons[0], false)
+  await h.context.applyExtractorBulk()
+  assert.deepEqual(h.posts, [{ action: 'bulkToggle', modules: { 'radio-hongkong': false } }])
 })
 
 await check('市县台（county）从免账号拆出、紧跟其后单独一节；节内全开只写这些模块各自的开关', async () => {

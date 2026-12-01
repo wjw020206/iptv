@@ -102,7 +102,12 @@ export function logoCandidates(channelItem, groupName, libraryAllowed, { hosting
   const backed = hosting ? packBackedLogoUrl(channelItem, style) : ''
   if (backed) candidates.push({ url: backed, from: 'pack' })
   const own = backed ? '' : (channelItem.pics?.highResolutionH || channelItem.logo || '')
-  if (own) candidates.push({ url: own, from: 'source' })
+  if (own) {
+    // Add the deployment prefix here, after the merger has checked all source data.
+    const bundledRadioIcon = channelItem.radio && channelItem.sourceId?.startsWith('xt:radio-')
+      && /^\/radio-icons\/[a-z0-9-]+\.(?:png|jpg|svg)$/.test(own)
+    candidates.push({ url: bundledRadioIcon ? '${replace}' + own : own, from: 'source' })
+  }
   const packed = backed ? '' : packLogoUrl(channelItem, groupName, style)
   if (packed) candidates.push({ url: packed, from: 'pack' })
   if (libraryAllowed && externalLogoBase) {
@@ -452,9 +457,15 @@ async function updateTV(hours, options = {}) {
             ? `\${replace}/relay/${channelItem.deferredRef}.m3u8`
             : `\${replace}/${channelItem.deferredRef}`
       } else if (isExternal && claimsCustomProxyRef(channelItem.proxyRef)) {
-        // 最高画质入口默认只转发主清单；是否全转发由解析器按源的 useProxy 开关决定。
-        // 仅开网络代理的源沿用 /proxy/ 入口。频道身份仍按原地址算，见下方 identity-url。
-        playUrl = `\${replace}/${channelItem.topFirst ? 'relay' : 'proxy'}/${channelItem.proxyRef}.m3u8`
+        if (channelItem.requireProxy) {
+          // 网页可返回 HLS 或无后缀的连续音频，播放时用同一个出口识别内容。
+          const ext = new URL(channelItem.url).pathname.match(/\.(m3u8|mp3|aac|m4a|ogg|opus|wav|flac)$/i)?.[0] || ''
+          playUrl = '${replace}/proxy/cr-' + channelItem.proxyRef.slice(3) + ext.toLowerCase()
+        } else {
+          // 最高画质入口默认只转发主清单；是否全转发由解析器按源的 useProxy 开关决定。
+          // 仅开网络代理的源沿用 /proxy/ 入口。频道身份仍按原地址算，见下方 identity-url。
+          playUrl = `\${replace}/${channelItem.topFirst ? 'relay' : 'proxy'}/${channelItem.proxyRef}.m3u8`
+        }
       } else if (isExternal || isExtractor) {
         playUrl = channelItem.url      // 外部源 / 抓取模块使用url
       } else {
@@ -521,7 +532,7 @@ async function updateTV(hours, options = {}) {
       const catchupAttr = renderCatchupAttrs(isExternal && claimsCustomProxyRef(channelItem.proxyRef)
         ? catchupForProxyEntry(channelItem)
         : channelItem)
-      appendFileSync(interfacePath, `#EXTINF:-1 tvg-id="${channelItem.name}" tvg-name="${channelItem.name}" tvg-logo="${logoUrl}"${sourceAttr}${identityAttr}${catchupAttr} group-title="${datas[i].name}",${channelItem.name}\n${optLines}${playUrl}\n`)
+      appendFileSync(interfacePath, `#EXTINF:-1 tvg-id="${channelItem.name}" tvg-name="${channelItem.name}" tvg-logo="${logoUrl}"${channelItem.radio === true ? ' radio="true"' : ''}${sourceAttr}${identityAttr}${catchupAttr} group-title="${datas[i].name}",${channelItem.name}\n${optLines}${playUrl}\n`)
       writtenChannels++
       // txt：diyp/TVBox 格式只有「频道名,地址」两列，放不下请求头，依赖请求头的
       // 频道写进去必定 403——缺一个台好过一个死台，整条跳过。

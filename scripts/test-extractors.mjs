@@ -1093,6 +1093,7 @@ try {
     assert.deepEqual(
       listModules().filter(module => module.defaultEnabled === false).map(module => module.id).sort(),
       [
+        ...modules.filter(module => module.category === 'radio').map(module => module.id),
         ...modules.filter(module => module.category === 'overseas').map(module => module.id),
         'shandong-counties',
         'bestv-fj',
@@ -1292,8 +1293,12 @@ try {
       '走代理的名单变了：按 ADD-CHANNELS.md「要走代理的模块」做完再改这里')
     for (const dir of declared) assert.ok(dirs.includes(dir), `${dir} 走代理的模块目录名要和 id 一致`)
     const using = dirs.filter(dir => filesOf(dir).some(({ src }) => /outboundProxy\.js/.test(src)))
-    assert.deepEqual([...using].sort(), [...declared].sort(),
-      '引用 utils/outboundProxy.js 的目录必须恰好是声明了 outbound: proxy 的模块：接了代理就要登记，登记了就要接')
+    // 广播按地区选择出口，默认关闭；固定走代理的目录仍须声明探测目标。
+    for (const module of listModules().filter(m => m.category === 'radio')) {
+      assert.equal(module.configSchema.find(field => field.key === 'useProxy')?.default, false)
+      assert.equal(typeof module.fetchProxyMedia, 'function')
+    }
+    assert.deepEqual([...using].sort(), [...declared, 'radio'].sort())
     for (const module of proxyModules()) {
       assert.match(module.proxyProbe.url, /^https:\/\//, `${module.id} 的探测目标要是 https，才能顺带验证隧道`)
       assert.equal(module.defaultEnabled, false, `${module.id} 走代理的模块默认关，由用户确认代理可用后打开`)
@@ -1391,7 +1396,7 @@ try {
     const gdy = optIn.filter(id => id.startsWith('guangdianyun-'))
     assert.ok(gdy.length >= 20, '市县台各省模块都默认关闭')
     assert.equal(listModules().filter(module => module.id.startsWith('guangdianyun-')).length, gdy.length)
-    assert.deepEqual(optIn.filter(id => !id.startsWith('guangdianyun-')).sort(),
+    assert.deepEqual(optIn.filter(id => !id.startsWith('guangdianyun-') && getModule(id).category !== 'radio').sort(),
       ['bestv-fj', 'overseas', 'redbull', 'shandong-counties', 'tdm', 'websports', 'xumo', 'youtube-live'],
       '百视通因出口可用性差异默认关闭；WebSports 来自第三方赛事网站；其余默认关闭模块保持不变')
     const manager = newManager(undefined, { modules: {}, masterSwitchRetired: true })
@@ -2532,7 +2537,7 @@ function huyaUpstream(html, rules = {}) {
   return upstream
 }
 
-await checkAsync('虎牙：模块抓取赛事卡片，播放时才刷新签名、取回清单并要求清单中继', async () => {
+await checkAsync('虎牙：模块抓取赛事卡片，播放时才刷新签名、取回清单，清单与分片都由服务器转发', async () => {
   clearHuyaResolveCache()
   const response = text => ({ ok: true, status: 200, text: async () => text })
   const config = resolveConfig(huya, { topAreas: '赛事' })
@@ -2542,15 +2547,19 @@ await checkAsync('虎牙：模块抓取赛事卡片，播放时才刷新签名�
   } })
   assert.equal(fetched.groups[0].name, '虎牙')
   assert.equal(fetched.groups[0].dataList[0].deferredRef, 'huya-660101')
-  assert.equal(fetched.groups[0].dataList[0].relayHls, true)
+  assert.equal(fetched.groups[0].dataList[0].proxyHls, true)
+  assert.equal(fetched.groups[0].dataList[0].relayHls, undefined)
+  // 播放器直连分片（Lavf UA、不带 Referer）约 2 分钟后整条线路被拒，整个模块由服务器转发
+  assert.equal(huya.channelHlsMode, 'proxy')
   assert.equal(fetched.groups[0].dataList[0].opts, undefined, 'LunaTV 导入时 EXTINF 后必须紧跟地址')
 
   const upstream = huyaUpstream(huyaPlayerHtml)
   const resolved = await resolveHuyaRoom('huya-660101', { now: 1700000000000, config, fetchImpl: upstream.fetchImpl })
   assert.match(resolved.url, /^https:\/\/al\.hls\.huya\.com\/src\/abc\.m3u8\?/)
-  assert.equal(resolved.relayHls, true)
-  assert.equal(resolved.upstreamHeaders.Referer, 'https://www.huya.com/')
-  assert.equal(resolved.manifestText, huyaManifest, '清单随结果交回，中继不必再取一次')
+  assert.equal(resolved.proxyHls, true, '旧 /relay/ 与无后缀入口也改走全代理')
+  assert.equal(resolved.relayHls, undefined)
+  assert.equal(resolved.upstreamHeaders.Referer, 'https://www.huya.com/', '分片回源带虎牙 Referer')
+  assert.equal(resolved.manifestText, huyaManifest, '清单随结果交回，代理不必再取一次')
   assert.equal(resolved.manifestUrl, resolved.url)
   assert.equal(upstream.hits.segment.AL, 1, '新选中的线路先探一片分片')
 

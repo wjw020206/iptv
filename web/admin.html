@@ -945,6 +945,7 @@
             border-color: var(--ui-info-line);
         }
 
+        .source-badge.radio,
         .source-badge.standard {
             background: var(--ui-success-soft);
             color: var(--ui-success);
@@ -2687,6 +2688,14 @@
         .user-modal-content h3 { margin: 0 32px 16px 0; }
         /* 设置页通用的添加 / 编辑弹窗 */
         .form-modal-content { width: 480px; max-width: 92%; max-height: 88vh; overflow-y: auto; }
+        /* 别名 / 关键字这类一长串的规则：弹窗放宽，输入框多行、随内容长高（fitRuleListInput），超出再内部滚动 */
+        .form-modal-content.form-modal-wide { width: 640px; }
+        textarea.rule-list-input { display: block; width: 100%; min-height: 112px; max-height: 50vh; resize: vertical; line-height: 1.6; }
+        .name-suffix-preview { margin-top: 8px; font-size: 12px; color: var(--ui-text-secondary); }
+        .name-suffix-preview:empty { display: none; }
+        .name-suffix-samples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+        .name-suffix-samples span { padding: 2px 8px; border: 1px solid var(--ui-line); border-radius: 999px; background: var(--ui-surface-soft); word-break: break-all; }
+        .name-suffix-samples s { color: var(--ui-subtle); }
         .form-modal-content h3 { margin: 0 32px 16px 0; }
         .form-modal-body { display: grid; gap: 12px; }
         .form-modal-body input { margin-bottom: 0; }
@@ -2836,7 +2845,7 @@
         }
         .my-playlist-info h3 { color: var(--ui-text); font-size: 24px; font-weight: 600; letter-spacing: -.5px; }
         .my-playlist-info #myChannelTotal { margin-left: 8px; color: var(--ui-muted) !important; letter-spacing: 0; }
-        .my-playlist-actions { gap: 8px; }
+        .my-playlist-actions { justify-content: flex-end; gap: 8px; overflow-wrap: anywhere; }
         .my-playlist-actions > span { margin-right: 6px; color: var(--ui-text-secondary) !important; }
         .my-playlist-actions .btn { min-height: 36px; padding: 8px 13px; font-size: 13px; }
         .my-playlist-actions .sys-check-label { display: inline-flex; align-items: center; gap: 8px; }
@@ -2944,10 +2953,15 @@
         .group-list-title-actions button { white-space: nowrap; }
         .group-list-title-actions button[hidden] { display: none; }
         .group-list-title-actions button[aria-pressed="true"] { color: var(--ui-text); border-color: var(--ui-line-strong); }
-        /* 多选时搜索框下的一条：全选 + 隐藏选中，两颗按钮平分整行 */
-        .group-select-bar { display: flex; flex: 0 0 auto; gap: 6px; padding: 0 10px 6px; }
+        /* 多选时搜索框下的两行：全选 + 隐藏选中；置顶 / 上移 / 下移 / 置底勾选的分组。每行按钮平分整行 */
+        .group-select-bar { display: flex; flex-direction: column; flex: 0 0 auto; gap: 6px; padding: 0 10px 6px; }
         .group-select-bar[hidden] { display: none; }
+        .group-select-row { display: flex; gap: 6px; }
         .group-select-bar .btn { flex: 1 1 0; min-width: 0; min-height: 30px; padding: 5px 6px; white-space: nowrap; }
+        /* 四颗两字按钮在最窄的 176px 左栏里也要并排放下 */
+        .group-select-bar .group-select-move .btn { padding-inline: 2px; }
+        /* 多选中左栏不标当前分组，中间栏「分组」那排按钮作用到哪个组看不出来：看着是灰的，点了说明原因 */
+        .group-action-btns.is-locked .btn { opacity: .48; cursor: help; }
         .my-playlist-group-item.selecting { cursor: pointer; }
         .my-playlist-group-item.selecting .group-select-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
         .my-playlist-group-item.selecting .group-select-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2990,6 +3004,37 @@
         .my-playlist-group-item.deleted:hover { color: var(--ui-text); border-color: transparent; background: var(--ui-surface-strong); }
         .my-playlist-group-item > span:last-child { flex-shrink: 0; font-variant-numeric: tabular-nums; }
         .my-playlist-group-item.active > span:last-child { color: var(--ui-selected-muted) !important; }
+        /* 「已隐藏」栏底：被规则挡掉的频道去哪恢复（renderRuleEscape） */
+        .rule-escape { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; border-top: 1px solid var(--ui-line); }
+        .rule-escape[hidden] { display: none; }
+        .rule-escape button {
+            display: block;
+            width: 100%;
+            padding: 7px 9px;
+            border: 1px dashed var(--ui-line-strong);
+            border-radius: 9px;
+            background: transparent;
+            color: var(--ui-text-secondary);
+            font: inherit;
+            font-size: 12px;
+            line-height: 1.5;
+            text-align: left;
+            cursor: pointer;
+        }
+        .rule-escape button:hover { color: var(--ui-text); background: var(--ui-surface-strong); }
+        .rule-escape strong { color: var(--ui-text); font-variant-numeric: tabular-nums; }
+        .rule-escape-link { display: block; margin-top: 2px; color: var(--ui-accent); }
+        /* 搜索结果里被规则挡掉的频道：不在播放列表里，点了打开规则弹窗，不给隐藏 / 屏蔽之类的操作 */
+        .channel-search-section { grid-column: 1 / -1; margin-top: 8px; padding: 4px 2px; color: var(--ui-text-secondary); font-size: 13px; }
+        .my-playlist-channel.search-result.rule-removed { border: 1px dashed var(--ui-line-strong); background: transparent; }
+        .rule-removed-main { flex: 1 1 auto; min-width: 0; }
+        .rule-removed-group { color: var(--ui-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .channel-group-tag.rule-tag { max-width: 50%; background: var(--ui-warning-soft); color: var(--ui-warning); }
+        .channel-search-rule-link { grid-column: 1 / -1; padding: 8px 12px; border: 1px dashed var(--ui-line-strong); border-radius: 12px; background: transparent; color: var(--ui-text-secondary); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+        .channel-search-rule-link:hover { color: var(--ui-text); background: var(--ui-surface-strong); }
+        .channel-search-rule-link span { color: var(--ui-accent); }
+        /* 从「已隐藏」栏或搜索结果点进规则弹窗时，标出是哪一条 */
+        .rule-card-focus { outline: 2px solid var(--ui-accent); outline-offset: 1px; }
         .my-playlist-detail-header {
             min-height: 0;
             flex-shrink: 0;
@@ -3176,12 +3221,15 @@
         .source-section-head { margin-bottom: 22px; }
         .source-section-hint { max-width: 920px; margin-top: 0; color: var(--ui-text-secondary); font-size: 13px; line-height: 1.8; }
         .source-category-list { gap: 0; }
+        #radioList .extractor-category-bar { flex-wrap: nowrap; overflow-x: auto; }
+        #radioList .extractor-category-btn { flex: none; white-space: nowrap; }
         .source-category-head { gap: 9px; margin-bottom: 18px; padding-bottom: 15px; border-bottom: 1px solid var(--ui-line); }
         .source-category-desc { color: var(--ui-muted); font-size: 13px; line-height: 1.8; }
 
         /* 开关筛选为辅助控件，模块分类用深色选中态建立清晰层级。 */
         .extractor-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 22px; }
         .extractor-filter:empty { display: none; }
+        #radioFilter .source-section-hint { align-self: center; margin-inline-start: 6px; }
         .extractor-filter-btn {
             display: inline-flex;
             align-items: center;
@@ -3385,7 +3433,7 @@
         .source-badge, .status-badge, .external-mode-badge, .mode-badge,
         .instant-badge, .login-state-badge, .channel-tag { padding: 2px 7px; border-radius: 5px; font-weight: 500; }
         .source-badge.builtin, .source-badge.account, .source-badge.live,
-        .source-badge.standard, .source-badge.overseas,
+        .source-badge.radio, .source-badge.standard, .source-badge.overseas,
         .external-mode-badge.fetch, .external-mode-badge.direct, .external-mode-badge.subscription,
         .mode-badge, .mode-badge.mode-direct, .mode-badge.mode-subscription {
             color: var(--ui-text-secondary);
@@ -3752,7 +3800,22 @@
         .inline-player-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 13px; }
         .inline-player-top strong { font-size: 16px; }
         .inline-player-tools { display: flex; gap: 8px; }
-        dialog.inline-player video { width: 100%; aspect-ratio: 16 / 9; display: block; border-radius: 14px; background: #000; }
+        /* 裁掉原生控制栏下方可能露出的 1px 视频底色。 */
+        .inline-player-frame { position: relative; overflow: hidden; border-radius: 14px 14px 0 0; }
+        .inline-channel-art:not([hidden]) {
+            position: absolute;
+            inset: 0 0 54px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--ui-surface-soft);
+            pointer-events: none;
+        }
+        .inline-channel-art img { width: min(60%, 240px); height: 65%; object-fit: contain; }
+        .inline-channel-art img:not([hidden]) + span { display: none; }
+        dialog.inline-player video { width: 100%; aspect-ratio: 16 / 9; display: block; margin-bottom: -1px; border-radius: 14px 14px 0 0; background: #000; }
+        .inline-player-frame:has(.inline-channel-art:not([hidden])) video { background: var(--ui-surface-soft); }
+        dialog.inline-player video::-webkit-media-controls-enclosure { border-radius: 0; }
         .inline-player-status { min-height: 20px; margin: 11px 0 0; color: var(--ui-muted); font-size: 13px; }
         .inline-player-status.bad { color: var(--ui-danger); }
 
@@ -3810,7 +3873,8 @@
         .about-panel #checkUpdateBtn:hover:not(:disabled) { background: var(--ui-surface-soft); }
         .about-update-info { grid-column: 1 / -1; padding-left: 46px; font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
         .about-community-card { grid-column: 1 / -1; }
-        .about-community-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; padding-left: 46px; }
+        /* 交流群、公告频道按内容宽度并排，挨着放；窄屏改上下排 */
+        .about-community-grid { display: flex; flex-wrap: wrap; align-items: center; gap: 22px 56px; padding-left: 46px; }
         .about-community-entry { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; min-width: 0; }
         .about-community-copy { min-width: 0; }
         .about-community-name { display: block; font-size: 14px; }
@@ -3901,7 +3965,7 @@
             .about-info-card { grid-template-columns: 1fr; }
             .about-version-card { grid-template-columns: 1fr; }
             .about-version-body { padding-left: 46px; }
-            .about-community-grid { grid-template-columns: 1fr; gap: 22px; }
+            .about-community-grid { flex-direction: column; align-items: stretch; gap: 22px; }
         }
         @media (max-width: 560px) {
             .about-community-grid { padding-left: 0; }
@@ -4202,6 +4266,7 @@
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { transition: none !important; }
         }
+
     </style>
 </head>
 <body>
@@ -4250,7 +4315,7 @@
                     <input type="checkbox" id="resetRename" checked>
                     <div class="reset-option-info">
                         <strong>重命名</strong>
-                        <span>恢复所有分组的原始名称</span>
+                        <span>恢复分组和频道的原始名称</span>
                     </div>
                 </label>
                 <label class="reset-option">
@@ -4272,6 +4337,13 @@
                     <div class="reset-option-info">
                         <strong>分组排序</strong>
                         <span>恢复默认的分组顺序</span>
+                    </div>
+                </label>
+                <label class="reset-option">
+                    <input type="checkbox" id="resetMoves" checked>
+                    <div class="reset-option-info">
+                        <strong>频道移动和组内顺序</strong>
+                        <span>移到别的分组的频道回到原分组，组内频道顺序恢复默认（含「按名称排序」）；自己建的分组保留</span>
                     </div>
                 </label>
             </div>
@@ -4465,7 +4537,7 @@
 
     <!-- 设置页的添加 / 编辑弹窗（频道别名、自动分组、EPG 源）；开关见 openFormModal / closeFormModal -->
     <div class="modal form-modal" id="aliasModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="aliasModalTitle">
-        <div class="modal-content form-modal-content">
+        <div class="modal-content form-modal-content form-modal-wide">
             <button type="button" class="extractor-modal-close" onclick="closeFormModal('aliasModal')" aria-label="关闭">×</button>
             <h3 id="aliasModalTitle">添加别名规则</h3>
             <div class="form-modal-body">
@@ -4474,9 +4546,10 @@
                     <input type="text" id="aliasNewCanonical" placeholder="例如 CCTV5体育" style="width:100%;">
                 </div>
                 <div>
-                    <label style="display:block; font-size:12px; color:var(--ui-subtle); margin-bottom:6px;">别名（多个用逗号分隔）</label>
-                    <input type="text" id="aliasNewList" placeholder="例如 央视5套, 体育频道" style="width:100%;" onkeydown="submitOnEnter(event, addAliasRule)">
-                    <div class="system-config-hint" style="margin:6px 0 0;">名字是这些别名之一的频道，显示名统一成上面的规范名。</div>
+                    <label for="aliasNewList" style="display:block; font-size:12px; color:var(--ui-subtle); margin-bottom:6px;">别名（逗号或换行分隔）</label>
+                    <textarea id="aliasNewList" class="rule-list-input" rows="5" placeholder="例如 央视5套, 体育频道" spellcheck="false"
+                              oninput="fitRuleListInput(this)" onkeydown="submitOnModEnter(event, addAliasRule)"></textarea>
+                    <div class="system-config-hint" style="margin:6px 0 0;">名字是这些别名之一的频道，显示名统一成上面的规范名。Ctrl+Enter（Mac 上 ⌘+Enter）保存。</div>
                 </div>
             </div>
             <div class="modal-actions form-modal-actions">
@@ -4487,7 +4560,7 @@
     </div>
 
     <div class="modal form-modal" id="groupRuleModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="groupRuleModalTitle">
-        <div class="modal-content form-modal-content">
+        <div class="modal-content form-modal-content form-modal-wide">
             <button type="button" class="extractor-modal-close" onclick="closeFormModal('groupRuleModal')" aria-label="关闭">×</button>
             <h3 id="groupRuleModalTitle">添加分组规则</h3>
             <div class="form-modal-body">
@@ -4496,9 +4569,10 @@
                     <input type="text" id="groupRuleName" placeholder="例如 央视" style="width:100%;">
                 </div>
                 <div>
-                    <label style="display:block; font-size:12px; color:var(--ui-subtle); margin-bottom:6px;">关键字（多个用逗号分隔）</label>
-                    <input type="text" id="groupRuleKeywords" placeholder="例如 CCTV, 央视" style="width:100%;" onkeydown="submitOnEnter(event, addGroupRule)">
-                    <div class="system-config-hint" style="margin:6px 0 0;">「未分组」里名字含其中任一关键字的频道，自动归到这个分组。</div>
+                    <label for="groupRuleKeywords" style="display:block; font-size:12px; color:var(--ui-subtle); margin-bottom:6px;">关键字（逗号或换行分隔）</label>
+                    <textarea id="groupRuleKeywords" class="rule-list-input" rows="5" placeholder="例如 CCTV, 央视" spellcheck="false"
+                              oninput="fitRuleListInput(this)" onkeydown="submitOnModEnter(event, addGroupRule)"></textarea>
+                    <div class="system-config-hint" style="margin:6px 0 0;">「未分组」里名字含其中任一关键字的频道，自动归到这个分组。Ctrl+Enter（Mac 上 ⌘+Enter）保存。</div>
                 </div>
             </div>
             <div class="modal-actions form-modal-actions">
@@ -4728,7 +4802,7 @@
                                 <button class="btn btn-primary" onclick="openProfileModal()" title="管理多套配置档：切换 / 新建 / 改名 / 删除 / 重置">编辑</button>
                                 <label class="sys-check-label" for="playlistMergeLines"><input type="checkbox" id="playlistMergeLines" onchange="togglePlaylistMerge(this.checked)">同名频道合并</label>
                                 <button class="btn" id="playlistLineEditor" onclick="togglePlaylistLineEditor()" hidden>合并视图</button>
-                                <button class="btn" onclick="openHiddenRuleModal()" title="按名字长期屏蔽频道，或让某个来源只保留命中的频道：源换地址、频道每天重建都照样生效">🚫 屏蔽规则</button>
+                                <button class="btn" onclick="openHiddenRuleModal()" title="按名字长期屏蔽频道，或让某个来源只保留命中的频道：源换地址、频道每天重建都照样生效。被规则挡掉的频道在这里删掉规则即可恢复">🚫 屏蔽规则</button>
                                 <button class="btn" onclick="openMissingLogoModal()" title="列出当前档里没有台标的频道，点进去就能上传">缺台标</button>
                             </div>
                         </div>
@@ -4738,10 +4812,10 @@
                         <div class="my-playlist-section">
                             <div class="my-playlist-section-title">
                                 <span>频道分组</span>
-                                <!-- 多选（批量隐藏分组）：进入后左栏每个分组前出现勾选框，点分组是勾选、不是打开；
-                                     「全选 / 隐藏选中」在搜索框下面那一条，由 renderGroupSelectControls 填 -->
+                                <!-- 多选（批量移动 / 隐藏分组）：进入后左栏每个分组前出现勾选框，点分组是勾选、不是打开；
+                                     「全选 / 隐藏选中」「置顶 / 上移 / 下移 / 置底」在搜索框下面，由 renderGroupSelectControls 填 -->
                                 <div class="group-list-title-actions">
-                                    <button type="button" id="groupSelectToggle" onclick="toggleGroupSelectMode()" title="勾选多个分组，一次隐藏" aria-pressed="false">多选</button>
+                                    <button type="button" id="groupSelectToggle" onclick="toggleGroupSelectMode()" title="勾选多个分组，一起移动或隐藏" aria-pressed="false">多选</button>
                                     <button type="button" id="addGroupBtn" onclick="addGroup()">+ 添加分组</button>
                                 </div>
                             </div>
@@ -4750,7 +4824,7 @@
                                        oninput="onChannelSearchInput(event)" onkeydown="onChannelSearchKey(event)">
                                 <button type="button" id="channelSearchClear" onclick="clearChannelSearch(true)" title="清空搜索" aria-label="清空搜索" hidden>×</button>
                             </div>
-                            <div class="group-select-bar" id="groupSelectBar" role="group" aria-label="批量隐藏分组" hidden></div>
+                            <div class="group-select-bar" id="groupSelectBar" role="group" aria-label="批量操作勾选的分组" hidden></div>
                             <div class="my-playlist-group-list" id="activeGroupList"></div>
                         </div>
                     </div>
@@ -4773,18 +4847,19 @@
                         <div class="my-playlist-section">
                             <div class="my-playlist-section-title"><span>🚫 已隐藏</span></div>
                             <div class="my-playlist-group-list" id="deletedGroupList"></div>
+                            <!-- 被屏蔽规则 / 只保留规则挡掉的频道不在上面的列表里，用户会以为「屏蔽的还不了」：
+                                 栏底固定一行，点了打开规则弹窗（renderRuleEscape）。放在列表外，滚动时也看得见 -->
+                            <div class="rule-escape" id="ruleEscape" hidden></div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- 源管理：平台的全部内容来源集中在这一页，并像设置页一样用二级标签分区。
-                 「内置抓取模块」排第一，首次默认展示它，同时记住用户上次停留的分类。
-                 标签编号是固定的（0 = 自定义源 → #sourceSub0，1 = 内置抓取模块 → #sourceSub1），
-                 与按钮排在第几个无关：switchSourceTab 按 aria-controls / id 对应，记住的位置和各处跳转都用这个编号。 -->
+            <!-- 0 = 自定义源，1 = 电视与直播，3 = 广播。2 是已退役的内置源面板。 -->
             <div class="panel sources-panel">
                 <div class="source-subtabs" role="tablist" aria-label="源管理分类">
-                    <button type="button" class="mode-switch-btn active" role="tab" aria-selected="true" aria-controls="sourceSub1" onclick="switchSourceTab(1)">内置抓取模块 <span class="source-tab-count" id="sourceTabExtractorCount"></span><span class="attention-dot" data-alert-where="extractors" role="img" hidden></span></button>
+                    <button type="button" class="mode-switch-btn active" role="tab" aria-selected="true" aria-controls="sourceSub1" onclick="switchSourceTab(1)">电视与直播 <span class="source-tab-count" id="sourceTabExtractorCount"></span><span class="attention-dot" data-alert-where="extractors" data-media="tv" role="img" hidden></span></button>
+                    <button type="button" class="mode-switch-btn" role="tab" aria-selected="false" aria-controls="sourceSub3" onclick="switchSourceTab(3)">广播 <span class="source-tab-count" id="sourceTabRadioCount"></span><span class="attention-dot" data-alert-where="extractors" data-media="radio" role="img" hidden></span></button>
                     <button type="button" class="mode-switch-btn" role="tab" aria-selected="false" aria-controls="sourceSub0" onclick="switchSourceTab(0)">自定义源 <span class="source-tab-count" id="sourceTabExternalCount"></span></button>
                 </div>
 
@@ -4813,7 +4888,7 @@
                                     <li>点击"添加自定义源"选择模式：<strong>直连模式</strong>、<strong>抓取模式</strong>或<strong>订阅模式</strong></li>
                                     <li>想加回港澳台等网络第三方频道：点「添加「网络分享」列表」，再点"导入并保存"</li>
                                     <li><strong>抓取模式</strong>：填写频道名、分组和网页地址，点击"抓取并保存"</li>
-                                    <li><strong>直连模式</strong>：填写频道名、分组和m3u8链接，点击"保存"</li>
+                                    <li><strong>直连模式</strong>：填写频道名、分组和直播流地址，点击"保存"</li>
                                     <li>可编辑、删除、启用/禁用</li>
                                     <li>设置自动刷新间隔（默认4小时）</li>
                                 </ol>
@@ -4840,6 +4915,14 @@
                     <div class="extractor-filter" id="extractorFilter"></div>
                     <div class="source-category-list" id="extractorList"></div>
                 </div>
+                </div>
+
+                <div class="source-subpanel" id="sourceSub3" role="tabpanel">
+                    <div class="source-section">
+                        <div id="radioNotice"></div>
+                        <div class="extractor-filter" id="radioFilter"></div>
+                        <div class="source-category-list" id="radioList"></div>
+                    </div>
                 </div>
 
             </div>
@@ -4942,6 +5025,24 @@
                         <button type="button" class="btn btn-success" onclick="openAliasModal()">＋ 添加规则</button>
                     </div>
                     <div id="aliasList" style="margin-top:14px; max-height:320px; overflow-y:auto;"></div>
+                </div>
+                <!-- 去掉名称后缀：同一个台带不同后缀（民視 HD / 民視(備用)）时一次去掉，名字一样就能合成一个台 -->
+                <div class="settings-editor-card" style="margin-top: 14px;">
+                    <div>
+                        <div style="font-size:16px; font-weight:600; color:var(--ui-text);">去掉名称后缀</div>
+                        <div class="system-config-hint">订阅源里同一个台常带不同后缀，如 <code>民視 HD</code>、<code>民視-1080P</code>、<code>民視(備用)</code>，名字不一样就成了几个台。在这里列出要去掉的后缀，名字末尾是这些后缀的频道，显示名去掉后缀；名字一样后，按名字合并线路的播放器会把它们合成一个台。<ol class="hint-list">
+                        <li>逗号或换行分隔，不分大小写；括号里的也认，写 <code>備用</code> 就能去掉 <code>(備用)</code>、<code>【備用】</code>。</li>
+                        <li>英文、数字后缀前面紧挨着英文或数字时不去，<code>4K</code> 不会把 <code>CCTV4K</code> 削成 <code>CCTV</code>。</li>
+                        <li>只改显示名，节目单照旧匹配；手动重命名优先。不用开「统一频道显示名」。</li>
+                        <li>保存后下次刷新播放列表即生效；清空后保存即停用。</li>
+                    </ol></div>
+                    </div>
+                    <textarea id="nameSuffixInput" class="rule-list-input" rows="4" placeholder="例如 HD, 1080P, 備用" spellcheck="false" style="margin-top:12px;"
+                              oninput="fitRuleListInput(this); onNameSuffixInput()" onkeydown="submitOnModEnter(event, saveNameSuffixes)"></textarea>
+                    <div id="nameSuffixPreview" class="name-suffix-preview" aria-live="polite"></div>
+                    <div style="margin-top:12px;">
+                        <button type="button" class="btn btn-success" data-save-scope="nameSuffix" onclick="saveNameSuffixes()">保存</button>
+                    </div>
                 </div>
                 </div>
                 <div class="settings-subpanel" id="settingsSub2">
@@ -5071,7 +5172,7 @@
                 <section class="sys-section">
                     <div class="sys-section-head">
                         <div class="sys-section-title">网络代理</div>
-                        <div class="sys-section-desc">适用于 <span id="sysProxyScope">YouTube 直播、澳门、海外频道</span>和 Telegram 消息推送（这些模块的卡片上标有「走代理」）。有生效代理时，这些模块的取址、清单和视频分片均经服务器转发，会使用服务器带宽及代理流量；其他模块不使用这里填写的代理。自己添加的订阅源、直连源要走代理，在「自定义源」里该源的卡片上勾「经网络代理转发」。</div>
+                        <div class="sys-section-desc">适用于 <span id="sysProxyScope">YouTube 直播、澳门、海外频道</span>和 Telegram 消息推送（这些模块的卡片上标有「走代理」）。有生效代理时，这些模块的取址、清单和视频分片均经服务器转发，会使用服务器带宽及代理流量。广播可在「源管理 → 广播」按地区开启「经网络代理转发」。自定义订阅、直连和网页抓取可在各自的源卡片上开启。</div>
                     </div>
                     <div class="system-config-grid">
                         <div class="system-config-item sys-span-all">
@@ -5164,7 +5265,7 @@
                                 <strong>当前版本</strong>
                             </div>
                             <div class="about-version-body">
-                                <span id="versionText">v4.84.0</span>
+                                <span id="versionText">v5.3.0</span>
                                 <button class="btn btn-sm" onclick="checkUpdate()" id="checkUpdateBtn">检查更新</button>
                             </div>
                             <div id="updateInfo" class="about-update-info" style="display: none;"></div>
@@ -5248,6 +5349,16 @@
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7M7 7h10v10" /></svg>
                                     </a>
                                 </div>
+                                <div class="about-community-entry">
+                                    <div class="about-community-copy">
+                                        <strong class="about-community-name">公告频道</strong>
+                                        <span class="about-community-handle">@iFansClub</span>
+                                    </div>
+                                    <a class="btn btn-sm btn-primary about-community-link" href="https://t.me/iFansClub" target="_blank" rel="noopener noreferrer" aria-label="订阅 iFansClub Telegram 公告频道（新标签页）">
+                                        订阅频道
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7M7 7h10v10" /></svg>
+                                    </a>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -5282,12 +5393,17 @@
         let systemConfig = {};
         let updatingSourceIndex = null; // 记录正在更新的源索引
         let epgConfig = { enabled: true, sources: [] }; // EPG 聚合源配置（issue #38）
-        const sourceTabIndexes = [0, 1];
+        const sourceTabIndexes = [0, 1, 3];
         let selectedSourceTab = 1;
         try {
             const savedSourceTab = localStorage.getItem('iptv-source-tab');
             const savedSourceTabIndex = Number(savedSourceTab);
             if (savedSourceTab !== null && sourceTabIndexes.includes(savedSourceTabIndex)) selectedSourceTab = savedSourceTabIndex;
+            if (localStorage.getItem('iptv-extractor-category') === 'radio') {
+                if (selectedSourceTab === 1) selectedSourceTab = 3;
+                localStorage.setItem('iptv-source-tab', String(selectedSourceTab));
+                localStorage.removeItem('iptv-extractor-category');
+            }
         } catch (e) {
             // 隐私模式或浏览器禁用存储时继续使用默认分类，不影响源管理功能。
         }
@@ -5338,6 +5454,7 @@
                 loadUsers();
                 loadNotify();
                 loadAliases();
+                loadNameSuffixes();
                 loadGroupRules();
             }
         }
@@ -5348,6 +5465,8 @@
             fitSubtabPanelHeight(document.querySelector('.settings-panel'));
             document.querySelectorAll('.settings-subtabs .mode-switch-btn').forEach((b, i) => b.classList.toggle('active', i === index));
             document.querySelectorAll('.settings-subpanel').forEach((p, i) => p.classList.toggle('active', i === index));
+            // 多行规则框在隐藏时量不出内容高度，显示出来再按内容撑开
+            document.querySelectorAll('.settings-subpanel.active textarea.rule-list-input').forEach(fitRuleListInput);
         }
 
         // 至少填满当前可视区域，长内容切到短内容时不会因页面变矮而截断 scrollY。
@@ -5367,7 +5486,7 @@
             const next = sourceTabIndexes.includes(Number(index)) ? Number(index) : 1;
             fitSubtabPanelHeight(document.querySelector('.sources-panel'));
             selectedSourceTab = next;
-            // 按编号对应按钮和面板，不按排列顺序：「内置抓取模块」(1) 的按钮排在「自定义源」(0) 前面
+            // 按稳定编号对应面板，按钮的显示顺序可以单独调整。
             const panelId = `sourceSub${next}`;
             document.querySelectorAll('.source-subtabs .mode-switch-btn').forEach(button => {
                 const active = button.getAttribute('aria-controls') === panelId;
@@ -5380,8 +5499,9 @@
             } catch (e) {
                 // 存储不可用只会失去“记住位置”，不影响标签切换。
             }
-            if (refresh && next === 1) {
+            if (next !== 0 && refresh) {
                 extractorFilterHold.clear();
+                renderExtractors();
                 loadExtractors();
             }
         }
@@ -5889,7 +6009,7 @@
 
         // 顶部提示条。也从 renderExtractors 里拆出来，理由同上：零模块时也该看得见。
         function renderExtractorNotice() {
-            const box = document.getElementById('extractorNotice');
+            const box = document.getElementById(selectedSourceTab === 3 ? 'radioNotice' : 'extractorNotice');
             if (!box) return;
             let html = '';
             if (extractorsState.corrupt) {
@@ -5961,19 +6081,20 @@
             // 播放列表里已经没有这些频道，没有地址可看，保持纯文字。
             // 开着却找不到的，多是同名台改用了别的源（如咪咕的嘉佳卡通让位给广东模块），或列表还没刷新
             let clickable = 0;
-            const chip = (group, name) => {
-                const found = m.enabled ? findModuleChannel(m.sourceId, group.name, name) : null;
+            const chip = (group, name, index) => {
+                const refs = group.radioRefs?.[index];
+                const found = m.enabled && (refs?.length || findModuleChannel(m.sourceId, group.name, name));
                 if (!found) {
                     const tip = m.enabled && m.sourceId ? `${name}：播放列表里没有这一路，不能查看详情` : name;
                     return `<span class="extractor-channel-chip" title="${escapeHtml(tip)}">${escapeHtml(name)}</span>`;
                 }
                 clickable++;
-                const args = [m.sourceId, group.name, name].map(v => escapeHtml(JSON.stringify(v))).join(', ');
+                const args = [m.sourceId, group.name, name, ...(refs?.length ? [refs] : [])].map(v => escapeHtml(JSON.stringify(v))).join(', ');
                 return `<button type="button" class="extractor-channel-chip" title="查看详情：${escapeHtml(name)}" onclick="openModuleChannelDetail(${args})">${escapeHtml(name)}</button>`;
             };
             const body = groups.map(group => `<div class="extractor-channel-group">
                         ${showGroupName ? `<div class="extractor-channel-group-name">${escapeHtml(group.name)}（${group.channels.length}）</div>` : ''}
-                        <div class="extractor-channel-chips">${group.channels.map(name => chip(group, name)).join('')}</div>
+                        <div class="extractor-channel-chips">${group.channels.map((name, index) => chip(group, name, index)).join('')}</div>
                     </div>`).join('');
             const notes = [note, clickable ? '点频道名查看详情' : ''].filter(Boolean).join('；');
             return `<div class="extractor-channels">
@@ -6010,7 +6131,14 @@
          * 源管理里点频道名：只读详情，叠在模块详情上面，关掉回到名单。
          * 改名、移动、台标、隐藏都按配置档生效，统一留在「我的频道」里改。
          */
-        function openModuleChannelDetail(sourceId, groupName, channelName) {
+        function openModuleChannelDetail(sourceId, groupName, channelName, refs = []) {
+            if (refs.length && refs.every(ref => /^radio-[a-z0-9_-]+$/i.test(ref))) {
+                const [id] = refs;
+                const preview = { id, name: channelName, url: '${replace}/' + id, sourceIds: [sourceId], originalGroup: groupName };
+                const shown = myPlaylistData.some(group => group.channels.some(ch => ch.id === id));
+                showChannelDetail(id, !shown, { readOnly: true, preview });
+                return;
+            }
             const channel = findModuleChannel(sourceId, groupName, channelName);
             if (!channel) {
                 showStatus('播放列表里暂时找不到这个频道，等这一轮刷新完再试', 'error');
@@ -6049,7 +6177,9 @@
         // 抓取模块按分类切换（作者 10-06）：几类模块一次只显示一类，免得一路往下滑过别的分类；
         // 记在本机浏览器里，下次进来还停在上次看的那一类。
         let extractorCategory = 'account';
+        let radioCategory = 'radio-mainland';
         try {
+            radioCategory = localStorage.getItem('iptv-radio-category') || radioCategory;
             const saved = localStorage.getItem('iptv-extractor-category');
             if (saved) extractorCategory = saved;
         } catch (e) {
@@ -6088,11 +6218,13 @@
         }
 
         function setExtractorCategory(id, render = true) {
-            extractorCategory = String(id || 'account');
+            const radioOnly = selectedSourceTab === 3;
+            if (radioOnly) radioCategory = id;
+            else extractorCategory = String(id || 'account');
             extractorFilterHold.clear();
             extractorClosedRegions.clear();
             try {
-                localStorage.setItem('iptv-extractor-category', extractorCategory);
+                localStorage.setItem(radioOnly ? 'iptv-radio-category' : 'iptv-extractor-category', radioOnly ? radioCategory : extractorCategory);
             } catch (e) {
                 // 同上，不影响本次切换
             }
@@ -6111,8 +6243,8 @@
             renderExtractors();
         }
 
-        function renderExtractorFilter(modules) {
-            const bar = document.getElementById('extractorFilter');
+        function renderExtractorFilter(modules, barId = 'extractorFilter') {
+            const bar = document.getElementById(barId);
             if (!bar) return;
             const enabledCount = modules.filter(module => module.enabled).length;
             const options = [
@@ -6127,6 +6259,7 @@
                          aria-pressed="${extractorFilter === value}" onclick="setExtractorFilter('${value}')">
                     ${label}<span class="extractor-filter-count">${count}</span>
                 </button>`).join('')}</div>
+                ${barId === 'radioFilter' ? `<span class="source-section-hint">${modules.reduce((sum, m) => sum + (m.enabled ? m.health?.channelCount || 0 : 0), 0)} 个内置频率</span>` : ''}
                 <button type="button" class="extractor-filter-btn extractor-bulk-btn" aria-haspopup="dialog"
                         title="一次勾选要保留的模块和内置源，统一保存" onclick="openExtractorBulk()">批量开关</button>` : '';
         }
@@ -6157,6 +6290,22 @@
             };
         }
 
+        function radioRegionSections(modules) {
+            const sections = {
+                mainland: { title: '中国大陆', items: [] },
+                hmt: { title: '港澳台', items: [] },
+                overseas: { title: '海外', items: [] },
+                other: { title: '待归类', items: [] },
+            };
+            for (const module of modules) {
+                const key = !module.region ? 'other' : ['香港', '澳门', '台湾'].includes(module.region)
+                    ? 'hmt' : (['中国大陆', '全国', '大陆其他'].includes(module.region) || module.regionIsArea) ? 'mainland' : 'overseas';
+                sections[key].items.push(module);
+            }
+            return Object.entries(sections).filter(([, section]) => section.items.length)
+                .map(([key, section]) => ({ id: 'radio-' + key, ...section }));
+        }
+
         /**
          * 弹窗分节：分类的标题和顺序跟卡片区用同一份（extractorCategories），最后是「内置源」。
          * 分类没登记的模块收进「其他」——卡片区看不到它们，但「全不选」不能把它们漏掉。
@@ -6165,7 +6314,12 @@
          * 节 id 带 __ 前缀的是弹窗自己的，不会和注册表的分类 id 撞上。
          */
         function extractorBulkSections(state) {
-            const modules = (state && state.modules) || [];
+            const radioOnly = selectedSourceTab === 3;
+            const modules = ((state && state.modules) || []).filter(m => (m.category === 'radio') === radioOnly);
+            const moduleItem = m => ({ kind: 'module', id: m.id, name: m.name || m.id });
+            if (radioOnly) return radioRegionSections(modules).map(section => ({
+                ...section, items: section.items.map(moduleItem),
+            }));
             const categories = extractorCategories();
             const known = new Set(categories.map(category => category.id));
             const categoryOf = m => m.county ? '__county'
@@ -6178,7 +6332,7 @@
                     id: category.id,
                     title: category.title,
                     items: modules.filter(m => categoryOf(m) === category.id)
-                        .map(m => ({ kind: 'module', id: m.id, name: m.name || m.id })),
+                        .map(moduleItem),
                 }))
                 .filter(section => section.items.length);
             // 内置单频道源的清单由远程配置下发，现在是空的（纬来体育改由精选频道里的固定地址提供）：
@@ -6300,7 +6454,7 @@
             modal.setAttribute('aria-hidden', 'true');
             extractorBulkBase = null;
             extractorBulkDraft = null;
-            const opener = document.querySelector('#extractorFilter .extractor-bulk-btn');
+            const opener = document.querySelector(selectedSourceTab === 3 ? '#radioFilter .extractor-bulk-btn' : '#extractorFilter .extractor-bulk-btn');
             if (opener) opener.focus({ preventScroll: true });
         }
 
@@ -6504,7 +6658,12 @@
             // 红点挂在问题所在的标签上（顶层标签和二级标签都标），鼠标停上去看是哪几条
             document.querySelectorAll('[data-alert-where]').forEach(dot => {
                 const wheres = dot.dataset.alertWhere.split(' ');
-                const hits = shown.filter(a => wheres.includes(a.where));
+                const hits = shown.filter(a => {
+                    if (!wheres.includes(a.where)) return false;
+                    if (!dot.dataset.media) return true;
+                    const module = extractorsState.modules?.find(m => m.id === a.target?.moduleId);
+                    return dot.dataset.media === (module?.category === 'radio' ? 'radio' : 'tv');
+                });
                 dot.hidden = !hits.length;
                 dot.classList.toggle('is-warning', hits.length > 0 && hits.every(a => a.level === 'warning'));
                 const label = hits.map(a => a.title).join('、');
@@ -6597,11 +6756,12 @@
             closeAlertCenter();
             if (kind === 'module' || kind === 'extractors') {
                 await switchTab(1);
-                switchSourceTab(1, false);
+                const target = extractorsState.modules?.find(m => m.id === moduleId);
+                switchSourceTab(target?.category === 'radio' ? 3 : 1, false);
                 if (kind === 'module') {
                     // 先切到模块所在的分类，关掉详情后看到的就是它那张卡片
-                    const target = ((extractorsState && extractorsState.modules) || []).find(m => m.id === moduleId);
-                    if (target) setExtractorCategory(target.category || 'standard', false);
+                    if (target) setExtractorCategory(target.category === 'radio'
+                        ? radioRegionSections([target])[0].id : target.category || 'standard', false);
                     selectExtractorModule(moduleId);
                 }
                 return;
@@ -6643,6 +6803,12 @@
                     description: '无需填写账号凭据，启用后即可自动抓取官方公开频道。',
                 },
                 {
+                    id: 'radio',
+                    title: '广播',
+                    badge: '广播',
+                    description: '按地区启用广播，刷新后可在订阅中收听并查看节目单。',
+                },
+                {
                     id: 'overseas',
                     title: '海外',
                     badge: '海外',
@@ -6657,24 +6823,26 @@
             // 也得在下面两条提前 return 之前：批量开关弹窗开着时，新状态要换成它的「还原」基准
             syncExtractorBulkBase();
 
-            const box = document.getElementById('extractorList');
+            const radioOnly = selectedSourceTab === 3;
+            const box = document.getElementById(radioOnly ? 'radioList' : 'extractorList');
             if (!box) return;
-            const modules = extractorsState.modules || [];
-            const tabCount = document.getElementById('sourceTabExtractorCount');
-            if (tabCount) {
-                const enabledCount = modules.filter(module => module.enabled).length;
-                tabCount.textContent = modules.length ? `${enabledCount}/${modules.length}` : '0';
+            const allModules = extractorsState.modules || [];
+            const radio = allModules.filter(m => m.category === 'radio');
+            const television = allModules.filter(m => m.category !== 'radio');
+            for (const [id, items] of [['sourceTabExtractorCount', television], ['sourceTabRadioCount', radio]]) {
+                document.getElementById(id).textContent = `${items.filter(m => m.enabled).length}/${items.length}`;
             }
+            const modules = radioOnly ? radio : television;
             renderAlerts();
-            renderExtractorFilter(modules);
+            renderExtractorFilter(modules, radioOnly ? 'radioFilter' : 'extractorFilter');
             if (!modules.length) {
-                box.innerHTML = '<div class="system-config-hint" style="margin:0;">本版本没有内置任何抓取模块。</div>';
+                box.innerHTML = `<div class="system-config-hint" style="margin:0;">${radioOnly ? '暂无广播地区。' : '暂无电视与直播模块。'}</div>`;
                 renderExtractorDetail();
                 return;
             }
 
             // 选中的模块若已不存在（换版本、模块被下架），关闭详情而不是渲染空白
-            if (selectedExtractorId && !modules.some(m => m.id === selectedExtractorId)) {
+            if (selectedExtractorId && !allModules.some(m => m.id === selectedExtractorId)) {
                 selectedExtractorId = null;
             }
 
@@ -6693,7 +6861,7 @@
                      onclick="selectExtractorModule('${escapeHtml(m.id)}')">
                     <div class="source-card-title">
                         <span class="name">${escapeHtml(m.name)}</span>
-                        <span class="source-badge ${escapeHtml(category.id)}">${escapeHtml(category.badge)}</span>
+                        ${radioOnly ? '' : `<span class="source-badge ${escapeHtml(category.id)}">${escapeHtml(category.badge)}</span>`}
                         ${m.outbound === 'proxy' ? '<span class="source-badge proxy" title="取址、清单和视频都走「设置 → 网络代理」里的代理；没配代理时沿用环境变量代理或直连">走代理</span>' : ''}
                         <label class="source-card-toggle" onclick="event.stopPropagation()" title="即时生效，无需保存">
                             启用
@@ -6718,19 +6886,20 @@
             const visible = m => extractorFilter === 'all'
                 || (extractorFilter === 'on') === !!m.enabled
                 || extractorFilterHold.has(m.id);
-            const shown = modules.filter(visible);
 
             // 分类按钮：数量跟着上面的开关筛选走；某类里有模块抓取失败或凭证失效，按钮上挂红点
             const categoryOf = m => m.category || 'standard';
-            const present = categories.filter(category => modules.some(m => categoryOf(m) === category.id));
-            const active = present.find(category => category.id === extractorCategory) || present[0];
+            const present = radioOnly ? radioRegionSections(modules) : categories
+                .map(category => ({ ...category, items: modules.filter(m => categoryOf(m) === category.id) }))
+                .filter(category => category.items.length);
+            const active = present.find(category => category.id === (radioOnly ? radioCategory : extractorCategory)) || present[0];
             const needsAttention = m => {
                 const h = m.health || {};
                 return m.enabled && (!!h.credentialRejected || h.status === 'failed' || h.status === 'risk');
             };
             const categoryBar = present.map(category => {
-                const count = shown.filter(m => categoryOf(m) === category.id).length;
-                const alerting = modules.some(m => categoryOf(m) === category.id && needsAttention(m));
+                const count = category.items.filter(visible).length;
+                const alerting = category.items.some(needsAttention);
                 const on = category.id === active.id;
                 return `<button type="button" role="tab" class="extractor-category-btn${on ? ' active' : ''}" aria-selected="${on}"
                                 onclick="setExtractorCategory('${escapeHtml(category.id)}')">
@@ -6738,7 +6907,7 @@
                         ? '<span class="attention-dot" role="img" aria-label="有模块需要处理"></span>' : ''}
                 </button>`;
             }).join('');
-            const activeModules = shown.filter(m => categoryOf(m) === active.id);
+            const activeModules = active.items.filter(visible);
 
             // 免账号小节：模块按面板收（省级地区，或国际、直播中国这类专题；只有一个模块的也收，
             // 统一样式，以后加模块直接进来），不归面板的平铺在前。面板标题的数量和红点按整个地区算，不跟筛选走；
@@ -6774,6 +6943,13 @@
                 return `${loose.length ? grid(loose) : ''}${panels ? `<div class="region-panel-list">${panels}</div>` : ''}`;
             };
 
+            if (radioOnly) {
+                box.innerHTML = `<div class="extractor-category-bar" role="tablist" aria-label="广播地区分类">${categoryBar}</div>
+                    <section role="tabpanel" aria-label="${escapeHtml(active.title)}">${activeModules.length ? modulesHtml(activeModules)
+                        : '<div class="extractor-filter-empty">该地区没有符合当前筛选条件的广播模块。</div>'}</section>`;
+                renderExtractorDetail();
+                return;
+            }
             box.innerHTML = `<div class="extractor-category-bar" role="tablist" aria-label="模块分类">${categoryBar}</div>
                 <section class="source-category" role="tabpanel">
                     <div class="source-category-head">
@@ -7894,6 +8070,21 @@
             if (event.key === 'Enter' && !event.isComposing) fn();
         }
 
+        /** 多行输入框里回车是换行，Ctrl+Enter / ⌘+Enter 才提交 */
+        function submitOnModEnter(event, fn) {
+            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
+                event.preventDefault();
+                fn();
+            }
+        }
+
+        /** 规则清单输入框随内容长高：几十个关键字一眼能看全，再多就到 CSS 的 max-height 后内部滚动 */
+        function fitRuleListInput(el) {
+            if (!el) return;
+            el.style.height = 'auto';
+            el.style.height = el.scrollHeight + (el.offsetHeight - el.clientHeight) + 'px';   // 加上边框，免得多出滚动条
+        }
+
         // 点遮罩或按 Esc 关闭
         document.addEventListener('click', event => {
             if (event.target.classList && event.target.classList.contains('form-modal')) closeFormModal(event.target.id);
@@ -7995,6 +8186,7 @@
             document.getElementById('aliasModalTitle').textContent = '添加别名规则';
             document.getElementById('aliasSaveBtn').textContent = '添加规则';
             openFormModal('aliasModal', 'aliasNewCanonical');
+            fitRuleListInput(document.getElementById('aliasNewList'));
         }
 
         async function addAliasRule() {
@@ -8018,6 +8210,7 @@
             document.getElementById('aliasModalTitle').textContent = `编辑「${canonical}」`;
             document.getElementById('aliasSaveBtn').textContent = '保存修改';
             openFormModal('aliasModal', 'aliasNewList');
+            fitRuleListInput(document.getElementById('aliasNewList'));
         }
 
         async function removeAliasRule(canonical) {
@@ -8026,6 +8219,77 @@
             const r = await aliasesPost({ action: 'removeRule', canonical });
             if (r.success) { aliasesData = r.data; renderAliases(); showStatus('已删除', 'success'); }
             else showStatus(r.message || '删除失败', 'error');
+        }
+
+        // ===== 去掉名称后缀（频道别名页）=====
+        // 预览按服务端当前的频道列表算：边输边看哪些名字会变，保存前心里有数
+        let nameSuffixPreviewTimer = null;
+        let nameSuffixPreviewSeq = 0;
+
+        async function nameSuffixRequest(body) {
+            const res = await fetch(API_PREFIX + '/api/name-suffix-rules', body ? {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+            } : undefined);
+            return res.json();
+        }
+
+        async function loadNameSuffixes() {
+            try {
+                const p = await nameSuffixRequest();
+                if (!p || !p.success) return;
+                const input = document.getElementById('nameSuffixInput');
+                if (!input || dirtySaveScopes.has('nameSuffix')) return;   // 正在改的不覆盖
+                input.value = (p.data || []).join(', ');
+                fitRuleListInput(input);
+                renderNameSuffixPreview(p.preview, (p.data || []).length > 0);
+            } catch (e) { console.error('加载名称后缀规则失败', e); }
+        }
+
+        function renderNameSuffixPreview(preview, hasRules) {
+            const box = document.getElementById('nameSuffixPreview');
+            if (!box) return;
+            if (!hasRules || !preview) { box.innerHTML = ''; return; }
+            if (!preview.changed) {
+                box.textContent = '按当前频道，没有名字以这些后缀结尾。';
+                return;
+            }
+            const merged = preview.merged ? `，去掉后 ${preview.merged} 个台有多条同名线路` : '';
+            const more = preview.changed > preview.samples.length ? `<span>…等 ${preview.changed} 个</span>` : '';
+            box.innerHTML = `按当前频道：${preview.changed} 个名字会去掉后缀${merged}。`
+                + '<div class="name-suffix-samples">'
+                + preview.samples.map(([from, to]) => `<span><s>${escapeHtml(from)}</s> → ${escapeHtml(to)}</span>`).join('')
+                + more + '</div>';
+        }
+
+        function onNameSuffixInput() {
+            setSaveDirty('nameSuffix');
+            clearTimeout(nameSuffixPreviewTimer);
+            nameSuffixPreviewTimer = setTimeout(async () => {
+                const seq = ++nameSuffixPreviewSeq;
+                const value = document.getElementById('nameSuffixInput').value;
+                try {
+                    const p = await nameSuffixRequest({ action: 'preview', suffixes: value });
+                    if (seq !== nameSuffixPreviewSeq || !p || !p.success) return;   // 只认最后一次输入的结果
+                    renderNameSuffixPreview(p.preview, (p.data || '').trim().length > 0);
+                } catch (e) { /* 预览失败不影响保存 */ }
+            }, 400);
+        }
+
+        async function saveNameSuffixes() {
+            const input = document.getElementById('nameSuffixInput');
+            clearTimeout(nameSuffixPreviewTimer);
+            nameSuffixPreviewSeq++;
+            try {
+                const r = await nameSuffixRequest({ action: 'set', suffixes: input.value });
+                if (!r.success) { showStatus(r.message || '保存失败', 'error'); return; }
+                setSaveDirty('nameSuffix', false);
+                input.value = (r.data || []).join(', ');
+                fitRuleListInput(input);
+                renderNameSuffixPreview(r.preview, (r.data || []).length > 0);
+                showStatus((r.data || []).length ? '已保存，下次刷新播放列表生效' : '已清空，不再去掉名称后缀', 'success');
+            } catch (e) {
+                showStatus('保存失败：' + e.message, 'error');
+            }
         }
 
         // ===== 关键字自动分组（issue #69）=====
@@ -8079,6 +8343,7 @@
             document.getElementById('groupRuleModalTitle').textContent = '添加分组规则';
             document.getElementById('groupRuleSaveBtn').textContent = '添加规则';
             openFormModal('groupRuleModal', 'groupRuleName');
+            fitRuleListInput(document.getElementById('groupRuleKeywords'));
         }
 
         async function addGroupRule() {
@@ -8103,6 +8368,7 @@
             document.getElementById('groupRuleModalTitle').textContent = `编辑「${rule.group}」`;
             document.getElementById('groupRuleSaveBtn').textContent = '保存修改';
             openFormModal('groupRuleModal', 'groupRuleKeywords');
+            fitRuleListInput(document.getElementById('groupRuleKeywords'));
         }
 
         async function moveGroupRule(group, direction) {
@@ -8127,6 +8393,8 @@
         // 这一整块只新增、不改动任何既有的 hiddenChannels 读写路径——那些路径漏改一处
         // 就会变成「隐藏了取消不掉」，比功能缺失更糟。逃生舱也因此没有塞进「已隐藏」列表，
         // 而是让每条规则自己显示命中了哪些频道，用户在加规则前就能看到误伤面。
+        // 后来有用户以为「屏蔽的还不了」：「已隐藏」栏底和频道搜索里加了只读的入口（channelsRemovedByRules），
+        // 点了打开本弹窗，恢复仍是删规则，hiddenChannels 的读写路径照旧没动。
 
         // 下面两个函数必须与服务端 utils/hiddenRules.js 的语义逐字一致，否则界面预览的命中数
         // 和实际生效的结果对不上。空 value 永不命中是硬底线：'' 会让 includes('') 恒为真，
@@ -8227,15 +8495,75 @@
         const channelListText = (items, max, sep) =>
             items.slice(0, max).map(h => `${h.group} · ${h.name}`).join(sep) + (items.length > max ? `${sep === '\n' ? '\n' : ' '}…另 ${items.length - max} 个` : '');
 
-        function openHiddenRuleModal() {
+        // ===== 被规则挡掉的频道去哪恢复（「已隐藏」栏底 + 频道搜索）=====
+        // 被规则挡掉的频道不在「已隐藏」列表里（见本节开头：那里只列 hiddenChannels），用户就以为「屏蔽的还不了」。
+        // 这里只读：不改 hiddenChannels，只把数字和入口摆出来，恢复仍是去规则弹窗删规则。
+        // 判法与 channelsMatchedByHiddenRule / keepStats 逐字一致，数字和弹窗里的对得上：
+        // 屏蔽 = 任一屏蔽规则命中原始名或改名后的名字（ruleIndex 是第一条命中的，对应弹窗里的序号）；
+        // 只保留 = 规则和来源都配了才算，勾选来源里一条只保留规则都没命中的（同 keepStats.excluded，同时被屏蔽的两边都算）。
+        function channelsRemovedByRules() {
+            const blockRules = hiddenRulesOf();
+            const keepRules = keepRulesOf();
+            const scope = keepSourcesOf();
+            const keepActive = keepRules.length > 0 && scope.length > 0;
+            const blocked = [], keepExcluded = [];
+            if (blockRules.length || keepActive) {
+                for (const group of (myPlaylistOriginalData || [])) {
+                    for (const ch of (group.channels || [])) {
+                        const renamed = myPlaylistConfig.channelRenameMap?.[`${group.name}::${ch.id}`];
+                        const names = [ch.name, renamed];
+                        const ruleIndex = blockRules.findIndex(r => hiddenRuleHits(r, names));
+                        const item = { group: group.name, name: renamed || ch.name, channel: ch, ruleIndex };
+                        if (ruleIndex >= 0) blocked.push(item);
+                        if (keepActive && channelInKeepScope(ch, scope) && !keepRules.some(r => hiddenRuleHits(r, names))) keepExcluded.push(item);
+                    }
+                }
+            }
+            return { blockRules, keepActive, blocked, keepExcluded };
+        }
+
+        // 「已隐藏」栏底的入口：有屏蔽规则就显示（命中 0 个也显示，规则还在）；只保留规则生效时另起一行
+        function renderRuleEscape() {
+            const box = document.getElementById('ruleEscape');
+            if (!box) return;
+            const { blockRules, keepActive, blocked, keepExcluded } = channelsRemovedByRules();
+            const rows = [];
+            if (blockRules.length) {
+                rows.push(`<button type="button" onclick="openHiddenRuleModal('block')" title="被屏蔽规则挡掉的频道不在上面的列表里；在规则弹窗里删掉对应规则即可恢复">`
+                    + (blocked.length ? `另有 <strong>${blocked.length}</strong> 个频道被屏蔽规则挡掉` : `有 ${blockRules.length} 条屏蔽规则，当前没有挡掉频道`)
+                    + `<span class="rule-escape-link">管理屏蔽规则 ›</span></button>`);
+            }
+            if (keepActive) {
+                rows.push(`<button type="button" onclick="openHiddenRuleModal('keep')" title="勾选的来源里没命中只保留规则的频道不在上面的列表里；删掉规则或取消勾选来源即可恢复">`
+                    + (keepExcluded.length ? `另有 <strong>${keepExcluded.length}</strong> 个频道没命中只保留规则` : '只保留规则生效中，当前没有排除频道')
+                    + `<span class="rule-escape-link">管理只保留规则 ›</span></button>`);
+            }
+            box.innerHTML = rows.join('');
+            box.hidden = rows.length === 0;
+        }
+
+        // tab：'block' / 'keep'，不传就停在上次的标签；focusRuleIndex：打开后标出第几条屏蔽规则（搜索结果点进来时）
+        function openHiddenRuleModal(tab, focusRuleIndex) {
+            if (tab === 'block' || tab === 'keep') ruleTab = tab;
             document.getElementById('hiddenRuleProfileLabel').textContent =
                 (profileList.find(p => p.id === activeProfile) || {}).name || '默认';
             document.getElementById('hiddenRuleValue').value = '';
             document.getElementById('hiddenRulePreview').textContent = '';
             switchRuleTab(ruleTab);
             document.getElementById('hiddenRuleModal').style.display = 'block';
+            if (ruleTab === 'block' && Number.isInteger(focusRuleIndex)) focusHiddenRuleCard(focusRuleIndex);
             // 来源名映射惰性加载（与配置档弹窗共用）：到手后补上来源名
             if (!sourceProfileData) loadSourceProfiles().then(() => { if (ruleTab === 'keep') renderKeepRuleSources(); }).catch(() => {});
+        }
+
+        // 只描边一会儿、不写进渲染状态：删掉一条后序号会变，留着会标错
+        function focusHiddenRuleCard(index) {
+            const list = document.getElementById('hiddenRuleList');
+            const card = list && list.children[index];
+            if (!card) return;
+            revealGroupListItem(list, card);
+            card.classList.add('rule-card-focus');
+            setTimeout(() => card.classList.remove('rule-card-focus'), 2400);
         }
 
         function closeHiddenRuleModal() {
@@ -8377,7 +8705,7 @@
         }
 
         // 整份 POST 前必须确认配置已从服务端加载成功，否则会把默认空骨架存上去、清掉该档全部自定义
-        async function saveRuleConfig(patch, okMessage) {
+        async function saveRuleConfig(patch, okMessage, okMs) {
             if (!myPlaylistConfigLoaded) {
                 await loadMyPlaylistConfig();
                 if (!myPlaylistConfigLoaded) {
@@ -8404,7 +8732,7 @@
                 }
                 await loadMyPlaylist(false);
                 renderHiddenRules();
-                showStatus(okMessage, 'success');
+                showStatus(okMessage, 'success', okMs);
                 return true;
             } catch (error) {
                 rollback();
@@ -8414,8 +8742,8 @@
             }
         }
 
-        function saveHiddenRules(rules, okMessage) {
-            return saveRuleConfig({ hiddenRules: rules }, okMessage);
+        function saveHiddenRules(rules, okMessage, okMs) {
+            return saveRuleConfig({ hiddenRules: rules }, okMessage, okMs);
         }
 
         async function toggleKeepRuleSource(id, checked) {
@@ -8517,10 +8845,10 @@
             const preview = hits.length
                 ? `将屏蔽 ${hits.length} 个频道：\n${hits.slice(0, 15).map(h => `${h.group} · ${h.name}`).join('\n')}${hits.length > 15 ? `\n…另 ${hits.length - 15} 个` : ''}`
                 : '当前没有频道命中这条规则（源里暂时没有这个名字）。规则仍会保存，以后出现同名频道会被挡掉。';
-            const confirmed = await showConfirm(`${preview}\n\n确定添加吗？`, '添加屏蔽规则');
+            const confirmed = await showConfirm(`${preview}\n\n被屏蔽的频道不会出现在「已隐藏」里，要恢复时回到这里删掉规则。\n\n确定添加吗？`, '添加屏蔽规则');
             if (!confirmed) return;
 
-            if (await saveHiddenRules([...rules, { value, mode }], `已添加规则，屏蔽 ${hits.length} 个频道`)) {
+            if (await saveHiddenRules([...rules, { value, mode }], `已添加规则，屏蔽 ${hits.length} 个频道。要恢复，在右上角「🚫 屏蔽规则」里删掉这条规则`, 6000)) {
                 input.value = '';
                 document.getElementById('hiddenRulePreview').textContent = '';
             }
@@ -8580,11 +8908,12 @@
                 ? `\n\n同名的还有 ${hits.length - 1} 个，会一起屏蔽：\n${hits.map(h => `${h.group} · ${h.name}`).join('\n')}`
                 : '';
             const confirmed = await showConfirm(
-                `以后叫「${value}」的频道都不再出现，源换地址、频道重建也一样。${renamedNote}${others}\n\n确定屏蔽吗？`,
+                `以后叫「${value}」的频道都不再出现，源换地址、频道重建也一样。${renamedNote}${others}\n\n`
+                + '屏蔽的频道不会出现在「已隐藏」里。要恢复，到右上角「🚫 屏蔽规则」里删掉这条规则。\n\n确定屏蔽吗？',
                 '永久屏蔽此频道名'
             );
             if (!confirmed) return;
-            await saveHiddenRules([...rules, { value, mode: 'exact' }], `已屏蔽「${value}」`);
+            await saveHiddenRules([...rules, { value, mode: 'exact' }], `已屏蔽「${value}」。要恢复，到右上角「🚫 屏蔽规则」里删掉这条规则`, 6000);
         }
 
         // ========== 缺台标的频道（issue #124） ==========
@@ -8731,6 +9060,7 @@
 
                 // 加载频道别名规则（issue #56）；失败不影响其余加载
                 loadAliases();
+                loadNameSuffixes();
                 loadGroupRules();
                 
                 // 加载配置档列表（多套 m3u），再加载当前档的我的频道配置
@@ -8893,13 +9223,15 @@
         // 当前有没有生效的网络代理（'setting' 后台填的、'env' 环境变量 / 系统代理、'' 没有），随 GET /api/external-sources 带下来
         let externalProxySource = '';
 
-        // 订阅、直连卡片上的「经网络代理转发」（字段 useProxy，服务端见 utils/customSourceProxy.js）。
-        // 内置模块走不走代理是固定的，这里只给用户自己加的源；没有生效代理时不能勾，已勾的可以取消
-        function externalProxyField(index, source, { list, saveLabel }) {
+        // 自定义源卡片上的「经网络代理转发」（字段 useProxy，服务端见 utils/customSourceProxy.js）。
+        // 没有生效代理时不能勾，已勾的可以取消
+        function externalProxyField(index, source, { list, web = false, saveLabel }) {
             const checked = source.useProxy === true;
             const available = !!externalProxySource;
             const what = list ? '拉取列表、播放其中的 HLS 频道' : '播放这个频道（HLS）';
-            const hint = available
+            const webHint = available ? '抓取网页、校验直播地址和播放都经网络代理，保存后生效。'
+                : '请在「设置 → 网络代理」配置出口。已开启的网页源在代理不可用时会返回失败。';
+            const hint = web ? webHint : available
                 ? `<ol class="hint-list">
                         <li>勾选后，${what}都经「设置 → 网络代理」，清单和视频由服务器转发，播放设备不用设代理。</li>
                         <li>会用服务器的带宽和代理流量，同时看的人越多用得越多。</li>
@@ -8977,7 +9309,7 @@
             const sources = externalConfig.sources || [];
             // 内置订阅（精选频道）不在这一段露面：它是随程序自带、由维护者策展的内容，
             // 用户不该改它的名字/分组/刷新间隔，也不该把它删掉或换序 —— 需要的只有
-            // 「要不要它」这一个开关，那个开关在「内置抓取模块 → 批量开关」的「内置源」一节。
+            // 「要不要它」这一个开关，那个开关在「电视与直播 → 批量开关」的「内置源」一节。
             // 注意**只是不渲染，不从数组里摘掉**：externalConfig.sources 的下标是全站的
             // 定位键（还会作为 { action:'update', index } 发给服务端），动数组等于动契约。
             const visible = sources
@@ -9342,8 +9674,9 @@
         
         function renderGroupSelect(index, currentGroup) {
             const groups = getMiguGroups();
+            if (currentGroup && !groups.includes(currentGroup)) groups.push(currentGroup);
             const options = groups.map(group => 
-                `<option value="${group}" ${group === currentGroup ? 'selected' : ''}>${group}</option>`
+                `<option value="${escapeHtml(group)}" ${group === currentGroup ? 'selected' : ''}>${escapeHtml(group)}</option>`
             ).join('');
             return `<select onchange="updateExternalField(${index}, 'group', this.value)">${options}</select>`;
         }
@@ -9448,6 +9781,12 @@
                 </div>
             `;
             
+            const groupField = `
+                <label for="externalChannelGroup">分组或地区</label>
+                <input type="text" id="externalChannelGroup" list="externalChannelGroups" placeholder="例如：香港" value="${escapeHtml(source.group === '未分组' ? '' : source.group || '')}"
+                    oninput="updateExternalField(${index}, 'group', this.value || '未分组')">
+                <datalist id="externalChannelGroups">${getMiguGroups().map(g => `<option value="${escapeHtml(g)}"></option>`).join('')}</datalist>`;
+
             // 根据模式渲染不同的表单
             if (mode === 'fetch') {
                 // 抓取模式：网页地址 -> 自动抓取m3u8
@@ -9464,20 +9803,20 @@
                                 <input type="text" value="${source.name || ''}" oninput="updateExternalField(${index}, 'name', this.value)" placeholder="例：体育频道">
                             </div>
                             <div class="external-field">
-                                <label>所属分组 *</label>
-                                ${renderGroupSelect(index, source.group || '未分组')}
+                                ${groupField}
                             </div>
                         </div>
                         <div class="external-field">
                             <label>播放页面地址 *</label>
                             <input type="text" value="${source.webUrl || ''}" oninput="updateExternalField(${index}, 'webUrl', this.value)" placeholder="例：https://example.com/live.html">
-                            <div class="form-hint">填写直播页面地址，点击"抓取并保存"后系统会自动提取m3u8链接</div>
+                            <div class="form-hint">填写单个频道的直播或收听页面。</div>
                         </div>
                         <div class="external-field">
                             <label>自动刷新间隔（分钟）</label>
                             <input type="number" min="60" step="60" value="${source.refreshInterval || 240}" oninput="updateExternalField(${index}, 'refreshInterval', parseInt(this.value) || 240)" placeholder="240">
-                            <div class="form-hint">每隔多少分钟自动重新抓取m3u8链接，默认240分钟（4小时），步幅1小时</div>
+                            <div class="form-hint">默认每 4 小时重新抓取一次直播地址。</div>
                         </div>
+                        ${externalProxyField(index, source, { web: true, saveLabel: '抓取并保存' })}
                     </div>
                     <div class="external-detail-footer">
                         <div class="external-switches">
@@ -9651,14 +9990,13 @@
                                 <input type="text" value="${source.name || ''}" oninput="updateExternalField(${index}, 'name', this.value)" placeholder="例：体育频道">
                             </div>
                             <div class="external-field">
-                                <label>所属分组 *</label>
-                                ${renderGroupSelect(index, source.group || '未分组')}
+                                ${groupField}
                             </div>
                         </div>
                         <div class="external-field">
-                            <label>m3u8 直播链接 *</label>
+                            <label>直播流地址 *</label>
                             <input type="text" value="${source.m3u8Url || ''}" oninput="updateExternalField(${index}, 'm3u8Url', this.value)" placeholder="例：https://example.com/live.m3u8">
-                            <div class="form-hint">直接填写m3u8直播流地址</div>
+                            <div class="form-hint">支持电视和广播的播放地址。</div>
                         </div>
                         ${externalProxyField(index, source, { list: false, saveLabel: '保存' })}
                     </div>
@@ -10074,7 +10412,17 @@
         }
 
         function updateExternalField(index, field, value) {
-            externalConfig.sources[index][field] = value;
+            const source = externalConfig.sources[index];
+            if ((field === 'webUrl' || field === 'm3u8Url') && source[field] !== value) {
+                delete source.radio;
+                delete source.detectedRadioUrl;
+            }
+            if (source.mode === 'fetch' && field === 'webUrl' && source.webUrl !== value) {
+                source.m3u8Url = '';
+                source.lastUpdated = null;
+                delete source.radioPageHeaders;
+            }
+            source[field] = value;
             // 只写了页面副本，服务端还不知道 —— 标记「欠按保存」。
             // scope 用全局的 'ext' 而不是按源分：任一保存按钮都会把**整份**
             // externalConfig POST 回去，所以未保存状态本来就是全局的
@@ -10130,7 +10478,7 @@
                 setSaveDirty('ext', false);   // 整份 externalConfig 已落盘
                 
                 // 保存成功后执行更新
-                showStatus(`正在提取 ${sourceName} 的 m3u8 链接...`, 'info');
+                showStatus(`正在提取 ${sourceName} 的直播地址...`, 'info');
                 
                 const response = await fetch(API_PREFIX + '/api/external-sources', {
                     method: 'POST',
@@ -10151,7 +10499,7 @@
                 if (result.success !== false) {
                     const message = result.warning 
                         ? `${sourceName} 更新成功（${result.warning}）` 
-                        : `${sourceName} 更新成功！m3u8 链接已自动填充`;
+                        : `${sourceName} 更新成功！直播地址已自动填充`;
                     showStatus(message, 'success');
                     
                     // 重新加载所有频道数据以刷新显示
@@ -10216,7 +10564,7 @@
                 setSaveDirty('ext', false);   // 整份 externalConfig 已落盘
                 
                 // 执行抓取
-                showStatus(`正在抓取 ${sourceName} 的 m3u8 链接...`, 'info');
+                showStatus(`正在抓取 ${sourceName} 的直播地址...`, 'info');
                 
                 const response = await fetch(API_PREFIX + '/api/external-sources', {
                     method: 'POST',
@@ -10271,7 +10619,7 @@
                 return;
             }
             if (!source.m3u8Url || !source.m3u8Url.trim()) {
-                showStatus('请填写m3u8直播链接', 'error');
+                showStatus('请填写直播流地址', 'error');
                 return;
             }
             
@@ -10283,7 +10631,7 @@
                     headers: {
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify({ action: 'save', sources: externalConfig })
+                    body: JSON.stringify({ action: 'save', sources: externalConfig, detectDirectIndex: index })
                 });
 
                 const result = await readJsonResponse(response);
@@ -11490,10 +11838,11 @@ if(success){
         let editHighlightTimer = null;  // 临时高亮自动消退的定时器句柄
         let channelSearchQuery = '';    // 频道搜索关键字；非空时中间栏换成跨分组的搜索结果（issue #159）
         let channelSearchResults = [];  // 当前渲染出来的搜索结果，点击时按下标取（不把名字/ID 拼进 onclick）
+        let channelSearchBlocked = [];  // 搜到的、被屏蔽规则挡掉的频道（不在播放列表里），点了打开规则弹窗，同样按下标取
         let searchBatchMode = false;           // 搜索结果的批量模式（issue #176）：与分组批量互不相干
         let searchSelectedKeys = new Set();    // 搜索结果里勾选的频道，按 searchResultKey 记（同一 ID 可能出现在两个原始分组）
         let lastSearchMoveTarget = '';         // 上次从搜索结果移到的分组，连搜几个关键字时不用每次重选
-        let groupSelectMode = false;           // 左栏分组多选：勾几个分组一次隐藏，与组内频道的批量管理互不相干
+        let groupSelectMode = false;           // 左栏分组多选：勾几个分组一起移动或隐藏，与组内频道的批量管理互不相干
         const selectedGroupNames = new Set();  // 勾选的分组按显示名记：保存后重新加载，下标会变
         const SYSTEM_ANNOUNCEMENT_ID = 'iptv-announcement';
         // 系统频道：公告 + 央视频登录教程 + 「网络分享」添加教程，都在「公告」分组、可逐条隐藏、不能删/移/改名/改序。
@@ -11780,7 +12129,7 @@ if(success){
                     </div>` : '';
                 // 右侧竖排：当前档=重置，其它档=切换；非默认档另有删除
                 const left = isActive
-                    ? '<button class="btn btn-sm btn-warning" onclick="closeProfileModal(); resetMyPlaylist();" title="重置本档：重命名 / 隐藏 / 排序">重置</button>'
+                    ? '<button class="btn btn-sm btn-warning" onclick="closeProfileModal(); resetMyPlaylist();" title="重置本档：重命名 / 隐藏 / 排序 / 频道移动">重置</button>'
                     : `<button class="btn btn-sm btn-primary" onclick="switchProfile('${p.id}')">切换</button>`;
                 const del = isDefault ? '' :
                     `<button class="btn btn-sm btn-danger" onclick="deleteProfilePrompt('${p.id}')">删除</button>`;
@@ -12049,8 +12398,9 @@ if(success){
             const bar = document.getElementById('subscribeBar');
             if (!bar) return;
             const base = window.location.origin + API_PREFIX;
-            const q = (activeProfile && activeProfile !== 'default') ? ('?profile=' + encodeURIComponent(activeProfile)) : '';
-            const m3u = base + '/interface.m3u' + q;
+            const q = profileQuery();
+            const playlistPath = '/interface.m3u';
+            const m3u = base + playlistPath + q;
             const m3uCompat = m3u + (q ? '&relay=1' : '?relay=1');   // 兼容版：清单直出，给不跟随 302 的播放器（issue #98）
             const m3uProxy = m3u + (q ? '&relay=2' : '?relay=2');    // 全代理版：清单 + 分片都经服务器，给兼容版仍播不了的播放器（issue #98）
             const epg = base + '/playback.xml';
@@ -12059,9 +12409,9 @@ if(success){
                 `<span class="sb-group sb-group-main">`
                 + `<span class="sb-label">订阅地址</span>`
                 + `<code title="${escapeHtml(m3u)}">${escapeHtml(m3u)}</code>`
-                + `<button class="sb-copy" onclick="copyToClipboard('${m3u.replace(/'/g, "\\'")}', '订阅地址')">复制</button>`
-                + `<button class="sb-copy sb-copy-muted" onclick="copyToClipboard('${m3uCompat.replace(/'/g, "\\'")}', '兼容版订阅地址')" title="播放一直转圈/失败？极空间极影视、部分老电视盒不跟随跳转——用兼容版订阅（服务器直出播放清单，仅限与服务器同网观看）">兼容版</button>`
-                + `<button class="sb-copy sb-copy-muted" onclick="copyToClipboard('${m3uProxy.replace(/'/g, "\\'")}', '全代理版订阅地址')" title="兼容版仍播不了再用它：连视频分片也经服务器转发（占服务器带宽），给极空间极影视这类「清单里的绝对地址取不动」的播放器（issue #98）">全代理版</button>`
+                + `<button class="sb-copy" onclick="copyToClipboard('${m3u.replace(/'/g, "\\'")}', '订阅地址')">普通版</button>`
+                + `<button class="sb-copy sb-copy-muted" onclick="copyToClipboard('${m3uCompat.replace(/'/g, "\\'")}', '兼容版订阅地址')" title="HLS 清单由服务器返回，适合无法跟随跳转的播放器。">兼容版</button>`
+                + `<button class="sb-copy sb-copy-muted" onclick="copyToClipboard('${m3uProxy.replace(/'/g, "\\'")}', '全代理版订阅地址')" title="播放清单和媒体都由服务器转发，会占用服务器带宽。">全代理版</button>`
                 + `</span><span class="sb-group sb-group-epg">`
                 + `<span class="sb-sep">节目单 EPG</span>`
                 + `<code class="sb-epg" title="${escapeHtml(epg)}">${escapeHtml(epg)}</code>`
@@ -12071,7 +12421,7 @@ if(success){
             const cfgHost = (systemConfig && (systemConfig.host || (systemConfig.data && systemConfig.data.host))) || '';
             if (cfgHost) {
                 const pub = String(cfgHost).replace(/\/+$/, '') + API_PREFIX;
-                const pubM3u = pub + '/interface.m3u' + q;
+                const pubM3u = pub + playlistPath + q;
                 const pubEpg = pub + '/playback.xml';
                 html += `<span class="sb-group">`
                     + `<span class="sb-sep" title="来自「系统配置 → 公网地址」，分享给外网用户用这个">公网</span>`
@@ -12177,6 +12527,9 @@ if(success){
                 }).join('');
             }
 
+            // 栏底「被规则挡掉的频道」入口：和下面的列表互不影响，先画
+            renderRuleEscape();
+
             // 渲染被删除分组列表
             const deletedList = document.getElementById('deletedGroupList');
             if (!deletedList) return;
@@ -12191,7 +12544,9 @@ if(success){
             }
 
             if (allDeletedGroups.length === 0) {
-                deletedList.innerHTML = '<div style="text-align: center; padding: 20px; color: var(--ui-subtle); font-size: 12px;">无隐藏内容</div>';
+                // 栏底还挂着规则入口时别说「无隐藏内容」，免得和下面「另有 N 个被挡掉」打架
+                const ruleNote = !document.getElementById('ruleEscape')?.hidden;
+                deletedList.innerHTML = `<div style="text-align: center; padding: 20px; color: var(--ui-subtle); font-size: 12px;">${ruleNote ? '没有隐藏的分组和频道' : '无隐藏内容'}</div>`;
             } else {
                 deletedList.innerHTML = allDeletedGroups.map((group, index) => {
                     // 被通配规则盖住的分组标出来源，否则用户看到一个自己没手动隐藏过的分组
@@ -12210,11 +12565,13 @@ if(success){
             }
         }
 
-        // ========== 左栏分组多选：一次隐藏多个分组 ==========
+        // ========== 左栏分组多选：一次移动或隐藏多个分组 ==========
         // 分组多了以后逐个「隐藏分组 + 确认」太慢（#159 起陆续有人提）。多选模式下点分组是勾选，
         // 勾好点「隐藏选中」，与「只保留此分组」走同一套写法（groupHidePlanItem + applyGroupHidePlan）：
         // 只写当前档，按原始分组名写 deletedGroups、改名和 groupOrder 都留着，恢复后原样回来。
         // 不能整组隐藏的分组也照样列出、勾选框置灰，点一下说明原因。
+        // 勾选的分组也能一起「置顶 / 上移 / 下移 / 置底」（moveSelectedGroups）。多选时左栏不标当前打开的分组，
+        // 中间栏的单组按钮作用到哪个组看不出来——以前点「下移」挪的是进多选前打开的那个组，勾选的反而不动——所以多选时先锁住。
 
         const GROUP_HIDE_SKIP_REASONS = {
             ungrouped: '「未分组」不能整组隐藏，可在组内批量隐藏频道',
@@ -12232,6 +12589,20 @@ if(success){
             groupSelectMode = !groupSelectMode;
             selectedGroupNames.clear();
             renderGroupLists();
+            refreshGroupDetailActions();
+        }
+
+        // 进出多选只换中间栏的操作按钮，不重画频道列表（滚动位置留着）。只有可见分组的普通视图用 groupDetailActionsMarkup
+        function refreshGroupDetailActions() {
+            if (channelSearchQuery || isViewingDeleted || isBatchMode) return;
+            const group = myPlaylistData[selectedGroupIndex];
+            const actions = document.getElementById('detailActions');
+            if (!group || !actions || isSystemAnnouncementGroup(group)) return;
+            actions.innerHTML = groupDetailActionsMarkup(group, selectedGroupIndex);
+        }
+
+        function explainGroupSelectLock() {
+            showStatus('多选中：勾选的分组用左栏的按钮移动或隐藏；要调整这一个分组，先点左栏「取消」退出多选', 'error', 4000);
         }
 
         function groupSelectItemMarkup(group, index) {
@@ -12265,7 +12636,10 @@ if(success){
 
         function explainGroupLocked(index) {
             const item = groupHidePlanItem(myPlaylistData[index]);
-            if (item.skip) showStatus(GROUP_HIDE_SKIP_REASONS[item.skip], 'error', 4000);
+            if (!item.skip) return;
+            // 规则凑出来的分组能调位置，只是不能跟着多选走：说清楚别处还能挪
+            const movable = item.skip === 'synthetic' || item.skip === 'covered';
+            showStatus(GROUP_HIDE_SKIP_REASONS[item.skip] + (movable ? '；位置可退出多选后单独调整' : ''), 'error', 4000);
         }
 
         /** 当前列表里能整组隐藏的分组名。勾选集合可能留着已经不在列表里的名字，计数和保存都以这份为准。 */
@@ -12285,7 +12659,7 @@ if(success){
             const toggle = document.getElementById('groupSelectToggle');
             if (toggle) {
                 toggle.textContent = groupSelectMode ? '取消' : '多选';
-                toggle.title = groupSelectMode ? '退出多选' : '勾选多个分组，一次隐藏';
+                toggle.title = groupSelectMode ? '退出多选' : '勾选多个分组，一起移动或隐藏';
                 toggle.setAttribute('aria-pressed', groupSelectMode ? 'true' : 'false');
             }
             const addBtn = document.getElementById('addGroupBtn');
@@ -12297,10 +12671,81 @@ if(success){
             const selectable = selectableGroupNames();
             const count = selectable.filter(name => selectedGroupNames.has(name)).length;
             const allOn = selectable.length > 0 && count === selectable.length;
+            const isPicked = pickedGroupTest();
+            const floor = groupOrderFloor();
+            // 已经顶到边、挪不动的方向置灰，免得点了没反应
+            const moveBtn = (where, label, title) => {
+                const can = count > 0 && !!planGroupBatchMove(myPlaylistData, isPicked, floor, where);
+                return `<button type="button" class="btn btn-sm" data-move="${where}" onclick="moveSelectedGroups('${where}')" ${can ? '' : 'disabled'} title="${title}">${label}</button>`;
+            };
             bar.innerHTML = `
-                <button type="button" class="btn btn-sm" onclick="toggleSelectAllGroups()" ${selectable.length ? '' : 'disabled'}>${allOn ? '全不选' : '全选'}</button>
-                <button type="button" class="btn btn-danger btn-sm" onclick="hideSelectedGroups()" ${count ? '' : 'disabled'}
-                        title="把勾选的分组移到「已隐藏」，可以逐个恢复或一键恢复全部">隐藏${count ? ` ${count} 个` : '选中'}</button>`;
+                <div class="group-select-row">
+                    <button type="button" class="btn btn-sm" onclick="toggleSelectAllGroups()" ${selectable.length ? '' : 'disabled'}>${allOn ? '全不选' : '全选'}</button>
+                    <button type="button" class="btn btn-danger btn-sm" onclick="hideSelectedGroups()" ${count ? '' : 'disabled'}
+                            title="把勾选的分组移到「已隐藏」，可以逐个恢复或一键恢复全部">隐藏${count ? ` ${count} 个` : '选中'}</button>
+                </div>
+                <div class="group-select-row group-select-move" role="group" aria-label="移动勾选的分组">
+                    ${moveBtn('top', '置顶', '把勾选的分组移到所有分组最前，彼此先后不变')}
+                    ${moveBtn('up', '上移', '把勾选的分组各往前挪一位')}
+                    ${moveBtn('down', '下移', '把勾选的分组各往后挪一位')}
+                    ${moveBtn('bottom', '置底', '把勾选的分组移到所有分组最后，彼此先后不变')}
+                </div>`;
+        }
+
+        /** 当前勾选、且能跟着多选走的分组（公告、未分组、规则凑出来的组勾不上）。按名字认：保存后重新加载，对象会换 */
+        function pickedGroupTest() {
+            const selectable = new Set(selectableGroupNames());
+            return group => selectable.has(group.name) && selectedGroupNames.has(group.name);
+        }
+
+        /**
+         * 多选「置顶 / 上移 / 下移 / 置底」挪完的新顺序；一个都挪不动（已在边上、没勾选）返回 null。
+         * 勾选的分组之间保持原来的先后；上移 / 下移是每段连着的勾选整体挪一位，已经顶到边的那段不动。
+         * floor 之前（置顶的公告）不参与。纯函数，scripts/test-move-hide.mjs 抽出来测。
+         */
+        function planGroupBatchMove(groups, isPicked, floor, where) {
+            const head = groups.slice(0, floor);
+            const body = groups.slice(floor);
+            let next;
+            if (where === 'top' || where === 'bottom') {
+                const picked = body.filter(isPicked);
+                const rest = body.filter(group => !isPicked(group));
+                next = where === 'top' ? [...picked, ...rest] : [...rest, ...picked];
+            } else if (where === 'up') {
+                next = body.slice();
+                for (let i = 1; i < next.length; i++) {
+                    if (isPicked(next[i]) && !isPicked(next[i - 1])) [next[i - 1], next[i]] = [next[i], next[i - 1]];
+                }
+            } else if (where === 'down') {
+                next = body.slice();
+                for (let i = next.length - 2; i >= 0; i--) {
+                    if (isPicked(next[i]) && !isPicked(next[i + 1])) [next[i], next[i + 1]] = [next[i + 1], next[i]];
+                }
+            } else {
+                return null;
+            }
+            return next.every((group, i) => group === body[i]) ? null : [...head, ...next];
+        }
+
+        async function moveSelectedGroups(where) {
+            if (!groupSelectMode) return;
+            const isPicked = pickedGroupTest();
+            const count = myPlaylistData.filter(isPicked).length;
+            if (count === 0) {
+                showStatus('先勾选要移动的分组', 'error');
+                return;
+            }
+            const next = planGroupBatchMove(myPlaylistData, isPicked, groupOrderFloor(), where);
+            if (!next) return;
+            const label = { top: '置顶', up: '上移', down: '下移', bottom: '置底' }[where];
+            await commitGroupOrder(next, null, `已${label} ${count} 个分组`, () => {
+                // 挪完把勾选的那批滚进视野（往前挪看最前一个，往后挪看最后一个），焦点留在刚点的按钮上方便连点
+                const list = document.getElementById('activeGroupList');
+                const checked = list ? [...list.querySelectorAll('.my-playlist-group-item.checked')] : [];
+                revealGroupListItem(list, where === 'top' || where === 'up' ? checked[0] : checked[checked.length - 1]);
+                const again = document.querySelector(`#groupSelectBar [data-move="${where}"]`);
+                if (again && !again.disabled) again.focus();
+            });
         }
 
         async function hideSelectedGroups() {
@@ -12358,8 +12803,11 @@ if(success){
         // 手机上三栏是上下叠的，scrollIntoView 会把整页也带着滚走。
         function revealActiveGroupItem() {
             const list = document.getElementById(isViewingDeleted ? 'deletedGroupList' : 'activeGroupList');
-            const item = list && list.querySelector('.my-playlist-group-item.active');
-            if (!item) return;
+            revealGroupListItem(list, list && list.querySelector('.my-playlist-group-item.active'));
+        }
+
+        function revealGroupListItem(list, item) {
+            if (!list || !item) return;
             const listRect = list.getBoundingClientRect();
             const itemRect = item.getBoundingClientRect();
             if (itemRect.top < listRect.top) list.scrollTop -= listRect.top - itemRect.top + 10;
@@ -12371,6 +12819,7 @@ if(success){
         // 输入后中间栏换成跨分组的命中列表，点一条就跳到它所在的分组并高亮那一行。
         // 隐藏、屏蔽、拖拽这些操作都按「当前选中的分组」定位频道，放进跨分组列表会改错分组，所以结果行上不提供；
         // 唯一的批量操作是「移动到分组」（issue #176），它按每条结果自己的原始分组写 channelGroupMap，不依赖当前分组。
+        // 被屏蔽规则挡掉的频道另列在最后（ruleRemovedSearchMarkup），行上只有「打开规则弹窗」，也不进全选。
 
         // 搜索用的名字规整：不分大小写，忽略空格和连字符——「cctv 5」「CCTV-5」都能搜到「CCTV5体育」
         function channelSearchKey(text) {
@@ -12381,6 +12830,7 @@ if(success){
         function resetChannelSearch() {
             channelSearchQuery = '';
             channelSearchResults = [];
+            channelSearchBlocked = [];
             searchBatchMode = false;
             searchSelectedKeys.clear();
             const input = document.getElementById('channelSearchInput');
@@ -12462,12 +12912,65 @@ if(success){
         }
 
         const CHANNEL_SEARCH_LIMIT = 300;   // 只打一个字时可能命中上千条，全渲染出来也没法看
+        const CHANNEL_SEARCH_BLOCKED_LIMIT = 100;
+
+        // 被规则挡掉的频道不在 myPlaylistData 和「已隐藏」里，按原始全集另找（channelsRemovedByRules）：
+        // 屏蔽的逐条列出、标明哪条规则；没命中只保留规则的只给一行合计——勾选的来源常是几千个台的第三方订阅，逐条列会把结果淹掉。
+        function findRuleRemovedByName(query) {
+            const key = channelSearchKey(query);
+            const { blockRules, blocked, keepExcluded } = channelsRemovedByRules();
+            const hit = item => channelSearchKey(item.name).includes(key) || channelSearchKey(item.channel.name).includes(key);
+            return {
+                blockRules,
+                blocked: blocked.filter(hit),
+                keepExcluded: keepExcluded.filter(item => item.ruleIndex < 0 && hit(item)),   // 同时被屏蔽的已经逐条列在上面
+            };
+        }
+
+        function openRuleFromSearch(i) {
+            const item = channelSearchBlocked[i];
+            if (item) openHiddenRuleModal('block', item.ruleIndex);
+        }
+
+        // 被规则挡掉的那部分结果：行上只有「点了打开规则弹窗」，不给播放 / 隐藏 / 屏蔽（见本节开头）
+        function ruleRemovedSearchMarkup(removed) {
+            const shown = removed.blocked.slice(0, CHANNEL_SEARCH_BLOCKED_LIMIT);
+            const groupLabel = name => (myPlaylistConfig.groupRenameMap && myPlaylistConfig.groupRenameMap[name]) || name;
+            let html = '';
+            if (shown.length) {
+                html += '<div class="channel-search-section">被屏蔽规则挡掉的（不在播放列表里，点一下打开屏蔽规则，删掉对应规则即可恢复）</div>';
+                html += shown.map((item, i) => {
+                    const rule = removed.blockRules[item.ruleIndex] || { value: '', mode: 'contains' };
+                    const ruleText = `「${rule.value}」（${rule.mode === 'exact' ? '整名相同' : '名字包含'}）`;
+                    return `
+                        <div class="my-playlist-channel search-result rule-removed" onclick="openRuleFromSearch(${i})" title="${escapeHtml(item.name)} —— 被屏蔽规则${escapeHtml(ruleText)}挡掉，点击打开屏蔽规则">
+                            <div class="rule-removed-main">
+                                <div class="my-playlist-channel-name">${escapeHtml(item.name)}</div>
+                                <div class="rule-removed-group">${escapeHtml(groupLabel(item.group))}</div>
+                            </div>
+                            <span class="channel-group-tag rule-tag">屏蔽规则「${escapeHtml(rule.value)}」</span>
+                        </div>
+                    `;
+                }).join('');
+                if (removed.blocked.length > shown.length) html += `<div class="channel-search-note">被屏蔽的只列出前 ${shown.length} 个，多输几个字可以缩小范围</div>`;
+            }
+            if (removed.keepExcluded.length) {
+                html += `<button type="button" class="channel-search-rule-link" onclick="openHiddenRuleModal('keep')">另有 ${removed.keepExcluded.length} 个搜到的频道没命中只保留规则，不在播放列表里 · <span>管理只保留规则 ›</span></button>`;
+            }
+            return html;
+        }
 
         function renderChannelSearchResults(container, header, title, actions) {
             channelSearchResults = findChannelsByName(channelSearchQuery);
+            const removed = findRuleRemovedByName(channelSearchQuery);
+            channelSearchBlocked = removed.blocked;
             const total = channelSearchResults.length;
             header.style.display = 'flex';
-            title.textContent = `搜索「${channelSearchQuery}」：${total} 个频道`;
+            const removedNote = [
+                removed.blocked.length ? `${removed.blocked.length} 个被屏蔽规则挡掉` : '',
+                removed.keepExcluded.length ? `${removed.keepExcluded.length} 个没命中只保留规则` : '',
+            ].filter(Boolean).join('、');
+            title.textContent = `搜索「${channelSearchQuery}」：${total} 个频道` + (removedNote ? `，另有 ${removedNote}` : '');
             const shown = channelSearchResults.slice(0, CHANNEL_SEARCH_LIMIT);
             // 整个替换掉分组的操作按钮：它们的下标是按「当前选中的分组」写死的，留着会改到别的分组
             if (searchBatchMode && total > 0) {
@@ -12493,7 +12996,8 @@ if(success){
                 `;
             }
 
-            if (total === 0) {
+            const removedMarkup = ruleRemovedSearchMarkup(removed);
+            if (total === 0 && !removedMarkup) {
                 container.innerHTML = `<div style="text-align: center; padding: 40px; color: var(--ui-subtle);">没有名字里带「${escapeHtml(channelSearchQuery)}」的频道</div>`;
                 return;
             }
@@ -12528,6 +13032,7 @@ if(success){
                         `;
                     }).join('')}
                     ${total > shown.length ? `<div class="channel-search-note">只列出前 ${shown.length} 个${searchBatchMode ? '（全选也只选这些）' : ''}，多输几个字可以缩小范围</div>` : ''}
+                    ${removedMarkup}
                 </div>
             `;
         }
@@ -12635,7 +13140,7 @@ if(success){
         // 点搜索结果：退出搜索，切到频道所在的分组，并用「刚编辑过」的高亮（issue #50）定位到那一行
         function playSearchResult(i) {
             const result = channelSearchResults[i];
-            if (result) playInline(result.channel.url, result.channel.name);
+            if (result) playInline(result.channel.url, result.channel.name, result.channel.logo, result.channel.previewProxy ? result.channel.id : null);
         }
 
         async function hideSearchResult(i) {
@@ -12677,18 +13182,21 @@ if(success){
             const isNameSorted = !!(myPlaylistConfig.groupSortMode && myPlaylistConfig.groupSortMode[group.name] === 'name');
             const atTop = isUngrouped || groupIndex <= groupOrderFloor();
             const atBottom = isUngrouped || groupIndex === myPlaylistData.length - 1;
+            // 左栏多选中：这排按钮不响应原操作，点了说明原因（不用 disabled，触屏上看不到悬停说明）
+            const locked = groupSelectMode;
+            const act = handler => locked ? 'onclick="explainGroupSelectLock()" aria-disabled="true"' : `onclick="${handler}"`;
             return `
                 <div class="group-action-grid">
                     <span class="group-action-label">分组</span>
-                    <div class="group-action-btns">
-                        ${isCustomGroup ? `<button class="btn btn-danger btn-sm" onclick="removeGroup(${groupIndex})">删除分组</button>` : ''}
-                        <button class="btn btn-sm" onclick="renameGroup(${groupIndex})" ${isUngrouped ? 'disabled' : ''}>重命名</button>
-                        <button class="btn btn-sm" onclick="moveGroup(${groupIndex}, 'top')" ${atTop ? 'disabled' : ''} title="把这个分组移到所有分组最前"><svg class="group-action-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 2h8M6 10V4M3 7l3-3 3 3"/></svg>置顶</button>
-                        <button class="btn btn-sm" onclick="moveGroup(${groupIndex}, 'up')" ${atTop ? 'disabled' : ''} title="把这个分组往前挪一位"><svg class="group-action-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M6 10V2M3 5l3-3 3 3"/></svg>上移</button>
-                        <button class="btn btn-sm" onclick="moveGroup(${groupIndex}, 'down')" ${atBottom ? 'disabled' : ''} title="把这个分组往后挪一位"><svg class="group-action-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M6 2v8M3 7l3 3 3-3"/></svg>下移</button>
-                        <button class="btn btn-sm" onclick="moveGroup(${groupIndex}, 'bottom')" ${atBottom ? 'disabled' : ''} title="把这个分组移到所有分组最后"><svg class="group-action-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 10h8M6 2v6M3 5l3 3 3-3"/></svg>置底</button>
-                        <button class="btn btn-danger btn-sm" onclick="deleteGroup(${groupIndex})" ${isUngrouped ? 'disabled' : ''} title="${isUngrouped ? '「未分组」不可隐藏' : isCustomGroup ? '隐藏整个分组（连同移进来的频道），可在右侧「已隐藏」里原样恢复' : hideSkip ? GROUP_HIDE_SKIP_REASONS[hideSkip] : '隐藏整个分组，可在右侧「已隐藏」里恢复'}">隐藏分组</button>
-                        <button class="btn btn-danger btn-sm" onclick="keepOnlyGroup(${groupIndex})" title="隐藏当前配置档的其他分组，只留下这一个；隐藏的分组可在「已隐藏」里恢复">只保留此分组</button>
+                    <div class="group-action-btns${locked ? ' is-locked' : ''}">
+                        ${isCustomGroup ? `<button class="btn btn-danger btn-sm" ${act(`removeGroup(${groupIndex})`)}>删除分组</button>` : ''}
+                        <button class="btn btn-sm" ${act(`renameGroup(${groupIndex})`)} ${isUngrouped ? 'disabled' : ''}>重命名</button>
+                        <button class="btn btn-sm" ${act(`moveGroup(${groupIndex}, 'top')`)} ${atTop ? 'disabled' : ''} title="把这个分组移到所有分组最前"><svg class="group-action-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 2h8M6 10V4M3 7l3-3 3 3"/></svg>置顶</button>
+                        <button class="btn btn-sm" ${act(`moveGroup(${groupIndex}, 'up')`)} ${atTop ? 'disabled' : ''} title="把这个分组往前挪一位"><svg class="group-action-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M6 10V2M3 5l3-3 3 3"/></svg>上移</button>
+                        <button class="btn btn-sm" ${act(`moveGroup(${groupIndex}, 'down')`)} ${atBottom ? 'disabled' : ''} title="把这个分组往后挪一位"><svg class="group-action-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M6 2v8M3 7l3 3 3-3"/></svg>下移</button>
+                        <button class="btn btn-sm" ${act(`moveGroup(${groupIndex}, 'bottom')`)} ${atBottom ? 'disabled' : ''} title="把这个分组移到所有分组最后"><svg class="group-action-icon" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 10h8M6 2v6M3 5l3 3 3-3"/></svg>置底</button>
+                        <button class="btn btn-danger btn-sm" ${act(`deleteGroup(${groupIndex})`)} ${isUngrouped ? 'disabled' : ''} title="${isUngrouped ? '「未分组」不可隐藏' : isCustomGroup ? '隐藏整个分组（连同移进来的频道），可在右侧「已隐藏」里原样恢复' : hideSkip ? GROUP_HIDE_SKIP_REASONS[hideSkip] : '隐藏整个分组，可在右侧「已隐藏」里恢复'}">隐藏分组</button>
+                        <button class="btn btn-danger btn-sm" ${act(`keepOnlyGroup(${groupIndex})`)} title="隐藏当前配置档的其他分组，只留下这一个；隐藏的分组可在「已隐藏」里恢复">只保留此分组</button>
                     </div>
                     <span class="group-action-label">组内频道</span>
                     <div class="group-action-btns">
@@ -12928,7 +13436,7 @@ if(success){
                                         <div class="my-playlist-channel-actions">
                                             ${channel.url ? `<button class="channel-play-btn" title="在页面里播放" onclick="event.stopPropagation(); playInlineById('${channel.id}')">▶ 播放</button>` : ''}
                                             <button onclick="event.stopPropagation(); hideChannel('${channel.id}')">隐藏</button>
-                                            <button title="以后叫这个名字的频道都不再出现（源换地址也一样）" onclick="event.stopPropagation(); blockChannelByName('${channel.id}')">屏蔽</button>
+                                            <button title="以后叫这个名字的频道都不再出现（源换地址也一样）；要恢复，到右上角「🚫 屏蔽规则」里删掉规则" onclick="event.stopPropagation(); blockChannelByName('${channel.id}')">屏蔽</button>
                                         </div>
                                     ` : ''}
                                 </div>
@@ -12990,16 +13498,31 @@ if(success){
             const target = { top: floor, up: index - 1, down: index + 1, bottom: last }[where];
             if (target === undefined || target === index || target < floor || target > last) return;
 
+            const next = data.slice();
+            next.splice(index, 1);
+            next.splice(target, 0, group);
+            // 选中跟随被移动的分组，便于连续移动
+            await commitGroupOrder(next, group,
+                { top: '已置顶分组', up: '已上移分组', down: '已下移分组', bottom: '已置底分组' }[where], revealActiveGroupItem);
+        }
+
+        /**
+         * 换成新的分组顺序并保存（单个分组的 moveGroup 和左栏多选的 moveSelectedGroups 共用）。
+         * follow：之后中间栏要停在哪个分组（null = 留在正在看的那个）；reveal：重画后把相关分组滚进视野。
+         */
+        async function commitGroupOrder(next, follow, successText, reveal) {
+            const data = myPlaylistData;
+            const config = myPlaylistConfig;
+            const keep = follow || (isViewingDeleted ? null : data[selectedGroupIndex]);
             const previousGroups = data.slice();
             const previousOrder = config.groupOrder;
             const seq = ++groupMoveSeq;
-            data.splice(index, 1);
-            data.splice(target, 0, group);
-            selectedGroupIndex = target; // 选中跟随被移动的分组，便于连续移动
+            data.splice(0, data.length, ...next);
+            if (keep && !isViewingDeleted) selectedGroupIndex = Math.max(0, data.indexOf(keep));
             updateGroupOrder();
             // 先重画再保存：按钮上的下标是渲染时写死的，等保存返回才重画的话，这期间再点一下会挪到别的分组
             renderMyPlaylist();
-            revealActiveGroupItem();
+            reveal();
 
             let failure = null;
             try {
@@ -13014,7 +13537,7 @@ if(success){
                 failure = '保存失败: ' + error.message;
             }
             if (!failure) {
-                showStatus({ top: '已置顶分组', up: '已上移分组', down: '已下移分组', bottom: '已置底分组' }[where], 'success');
+                showStatus(successText, 'success');
                 return;
             }
             // 没存上：把顺序退回去，免得界面显示的和实际存的不一样。
@@ -13025,7 +13548,7 @@ if(success){
                 data.splice(0, data.length, ...previousGroups);
                 if (selected) selectedGroupIndex = Math.max(0, data.indexOf(selected));
                 renderMyPlaylist();
-                revealActiveGroupItem();
+                reveal();
             }
             showStatus(failure, 'error');
         }
@@ -13958,6 +14481,7 @@ if(success){
             document.getElementById('resetHidden').checked = true;
             document.getElementById('resetRules').checked = true;
             document.getElementById('resetOrder').checked = true;
+            document.getElementById('resetMoves').checked = true;
             document.getElementById('resetModal').style.display = 'block';
         }
 
@@ -13970,8 +14494,9 @@ if(success){
             const resetHidden = document.getElementById('resetHidden').checked;
             const resetRules = document.getElementById('resetRules').checked;
             const resetOrder = document.getElementById('resetOrder').checked;
+            const resetMoves = document.getElementById('resetMoves').checked;
 
-            if (!resetRename && !resetHidden && !resetRules && !resetOrder) {
+            if (!resetRename && !resetHidden && !resetRules && !resetOrder && !resetMoves) {
                 showStatus('请至少选择一项', 'error');
                 return;
             }
@@ -13999,6 +14524,13 @@ if(success){
             if (resetOrder) {
                 myPlaylistConfig.groupOrder = [];
                 parts.push('排序');
+            }
+            // 频道跨组移动与组内顺序：自建分组本身不删（用户特意建的），只是里面移进去的频道回原组
+            if (resetMoves) {
+                myPlaylistConfig.channelGroupMap = {};
+                myPlaylistConfig.channelOrder = {};
+                myPlaylistConfig.groupSortMode = {};
+                parts.push('频道移动和组内顺序');
             }
 
             closeResetModal();
@@ -14368,13 +14900,14 @@ if(success){
             const nameArg = escapeHtml(JSON.stringify(channel.name || ''));
             const channelArg = escapeHtml(JSON.stringify(channel.id || ''));
             const previewArg = channel.previewProxy ? channelArg : 'null';
+            const logoArg = escapeHtml(JSON.stringify(channel.logo || ''));
             const playIcon = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M3.5 2.5v11l10-5.5z"/></svg>';
             return `
                 <section class="channel-detail-section">
                     <h4>播放地址</h4>
                     <code class="channel-detail-url">${escapeHtml(actualUrl)}</code>
                     <div class="channel-detail-buttons">
-                        <button class="btn btn-primary" onclick="playInline(${urlArg}, ${nameArg}, ${previewArg})">${playIcon}在页面里播放</button>
+                        <button class="btn btn-primary" onclick="playInline(${urlArg}, ${nameArg}, ${logoArg}, ${previewArg})">${playIcon}在页面里播放</button>
                         <button class="btn" onclick="copyToClipboard(${urlArg}, '播放地址')">复制地址</button>
                     </div>
                 </section>
@@ -14570,7 +15103,7 @@ if(success){
 
         function playSameNameLine(i) {
             const line = sameNameLines[i];
-            if (line) playInline(line.channel.url, line.name);
+            if (line) playInline(line.channel.url, line.name, line.channel.logo, line.channel.previewProxy ? line.channel.id : null);
         }
 
         async function hideSameNameLine(i) {
@@ -14626,7 +15159,7 @@ if(success){
 
         // readOnly：从源管理的模块名单点进来，只看不改（见 openModuleChannelDetail），弹窗叠在模块详情上面
         // focusSameName：从分组列表的「同名×N」点进来，打开后直接滚到「同名线路」
-        function showChannelDetail(channelId, isDeleted, { readOnly = false, focusSameName = false } = {}) {
+        function showChannelDetail(channelId, isDeleted, { readOnly = false, focusSameName = false, preview } = {}) {
             document.getElementById('channelDetailModal').classList.toggle('is-stacked', readOnly);
             // 从原始数据中查找频道
             let channel = null;
@@ -14662,6 +15195,10 @@ if(success){
                 }
             }
 
+            if (!channel && readOnly && preview) {
+                channel = preview;
+                groupName = preview.originalGroup;
+            }
             if (!channel) {
                 showStatus('频道未找到', 'error');
                 return;
@@ -14944,6 +15481,7 @@ if(success){
                     // 回看声明随副本带过去，否则副本会继承订阅头的咪咕回看模板（issue #190）
                     body: JSON.stringify({
                         name: currentChannelDetail.name, url: currentChannelDetail.url, logo: currentChannelDetail.logo || '', groups,
+                        radio: currentChannelDetail.radio,
                         catchup: currentChannelDetail.catchup, catchupDays: currentChannelDetail.catchupDays, catchupSource: currentChannelDetail.catchupSource
                     })
                 });
@@ -15205,7 +15743,7 @@ if(success){
                     // 内置订阅（精选频道）在「源管理」里不露面，没有可跳转的卡片。
                     // 它是随程序自带、由维护者策展的内容，本来就不打算让用户编辑。
                     switchSourceTab(1, false);
-                    showStatus('该频道来自自带的精选频道，不可编辑。不想要可以在「我的频道」隐藏，或在「内置抓取模块 → 批量开关」里整体关闭', 'error', 6000);
+                    showStatus('该频道来自自带的精选频道，不可编辑。不想要可以在「我的频道」隐藏，或在「电视与直播 → 批量开关」里整体关闭', 'error', 6000);
                 } else if (foundIndex !== -1) {
                     // 展开该源（selectExternalSource 是「一律展开」语义，不会 toggle）
                     selectExternalSource(foundIndex);
@@ -15316,6 +15854,16 @@ if(success){
             try {
                 const url = new URL(rawUrl, pageUrl);
                 if (url.origin !== new URL(pageUrl).origin) return rawUrl;
+                const directory = url.pathname.match(/^(.*?\/)(?:(?:relay|proxy)\/)?(radio-rb-(?:cn|hk|mo|tw)-[a-f0-9]{16})(?:\.\w+)?$/);
+                if (directory) {
+                    url.pathname = directory[1] + 'proxy/' + directory[2];
+                    return url.href;
+                }
+                const radio = url.pathname.match(/^(.*?\/)(?:(?:relay|proxy)\/)?(radio-[a-z0-9_-]+)(?:\.m3u8)?$/);
+                if (radio) {
+                    url.pathname = radio[1] + radio[2] + (radio[2].startsWith('radio-ner-') ? '.aac' : '.mp3');
+                    return url.href;
+                }
                 const match = url.pathname.match(/^(.*\/)(\d+|iqilu-[a-z0-9]{2,12}|ningbo-[a-z]{2,12})(?:\.m3u8)?$/);
                 if (!match) return rawUrl;
                 let prefix = match[1];
@@ -15339,7 +15887,28 @@ if(success){
                 return `${page.origin}${page.pathname.replace(/\/[^/]+$/, '')}/proxy/web.m3u8?u=${encodeURIComponent(rawUrl)}`;
             } catch { return ''; }
         }
+        async function radioBackupUrl(rawUrl) {
+            try {
+                const url = new URL(rawUrl, location.href);
+                if (url.origin !== location.origin || !/\/radio-(?!rb-)[\w-]+\.(mp3|aac)$/.test(url.pathname)) return '';
+                const response = await fetch(url, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(5000) });
+                const ref = response.headers.get('X-Radio-Backup');
+                if (response.ok && /^radio-rb-(cn|hk|mo|tw)-[a-f0-9]{16}$/.test(ref)) return new URL('proxy/' + ref, url).href;
+            } catch {}
+            return '';
+        }
         async function pickWebPlayback(rawUrl, pageUrl = window.location.href) {
+            // A directory frequency can switch between HLS and continuous audio on fallback.
+            const url = String(rawUrl).includes('/proxy/radio-rb-') ? new URL(rawUrl, pageUrl) : null;
+            if (url?.origin === new URL(pageUrl).origin && /\/proxy\/radio-rb-(?:cn|hk|mo|tw)-[a-f0-9]{16}$/.test(url.pathname)) {
+                const probe = await fetch(rawUrl, { cache: 'no-store' });
+                try {
+                    if (!probe.ok) throw new Error('广播线路暂时不可用 (HTTP ' + probe.status + ')');
+                    return { url: rawUrl, reason: '', directAudio: !/mpegurl/i.test(probe.headers.get('content-type') || '') };
+                } finally {
+                    await probe.body?.cancel();
+                }
+            }
             const forward = webForwardUrl(rawUrl, pageUrl);
             if (!forward) return { url: rawUrl, reason: '' };
             try {
@@ -15387,6 +15956,11 @@ if(success){
             if (inlinePlayerCleanup) { try { inlinePlayerCleanup(); } catch (e) {} inlinePlayerCleanup = null; }
             inlinePlayerSession++;
             inlineForwardReason = '';
+            const art = document.getElementById('inlineChannelArt');
+            art.hidden = true;
+            const image = art.querySelector('img');
+            image.hidden = true;
+            image.removeAttribute('src');
             video.pause();
             video.removeAttribute('src');
             video.load();
@@ -15398,7 +15972,7 @@ if(success){
             const name = document.getElementById('inlinePlayerTitle').textContent;
             if (url) window.open(`${inlinePlayerBaseUrl()}/player?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name)}`, '_blank');
         }
-        async function playInline(rawUrl, name, previewChannelId = null) {
+        async function playInline(rawUrl, name, logo = '', previewChannelId = null) {
             if (!rawUrl) { showStatus('该频道没有播放地址', 'error'); return; }
             let url = browserPlaybackUrl(rawUrl.replace(/\$\{replace\}/g, inlinePlayerBaseUrl()));
             const dialog = document.getElementById('inlinePlayer');
@@ -15406,6 +15980,10 @@ if(success){
             closeInlinePlayer();
             const session = inlinePlayerSession;
             dialog.dataset.url = previewChannelId ? '' : url;
+            const art = document.getElementById('inlineChannelArt');
+            art.querySelector('span').textContent = name || '频道';
+            if (logo) art.querySelector('img').src = String(logo).replace(/\$\{replace\}/g, inlinePlayerBaseUrl());
+            art.hidden = false;
             document.getElementById('inlinePlayerTitle').textContent = name || '播放';
             inlinePlayerStatus('正在连接媒体…');
             dialog.showModal();
@@ -15444,7 +16022,7 @@ if(success){
                     // 例外是本机静态媒体（公告短片 /assets/announcement.mp4 等）：必须走原生播放，
                     // 喂给 hls.js 只会得到 manifestParsingError（issue #119）。
                     // 转发地址的 u 参数里是原地址，结尾可能正好像 .mp4，不能按它判断：转发的一律是 HLS
-                    const looksDirectMedia = !forwarded && /\.(?:mp4|m4v|webm|mov|mp3|m4a|aac|ogg)(?:[?#]|$)/i.test(playUrl);
+                    const looksDirectMedia = picked.directAudio || !forwarded && /\.(?:mp4|m4v|webm|mov|mp3|m4a|aac|ogg)(?:[?#]|$)/i.test(playUrl);
                     const looksHls = forwarded || (!looksDirectMedia && (/\.m3u8(?:[?#]|$)/i.test(playUrl) || sameOrigin));
                     let hlsReady = false;
                     if (looksHls) {
@@ -15482,7 +16060,7 @@ if(success){
         function playInlineById(channelId) {
             for (const group of (myPlaylistOriginalData || [])) {
                 const found = (group.channels || []).find(ch => ch.id === channelId);
-                if (found) { playInline(found.url, found.name, found.previewProxy ? found.id : null); return; }
+                if (found) { playInline(found.url, found.name, found.logo, found.previewProxy ? found.id : null); return; }
             }
             showStatus('频道未找到', 'error');
         }
@@ -15490,10 +16068,29 @@ if(success){
             const dialog = document.getElementById('inlinePlayer');
             const video = document.getElementById('inlinePlayerVideo');
             if (!dialog || !video) return;
-            dialog.addEventListener('close', () => { if (!dialog.open) closeInlinePlayer(); }); // Esc 关闭时释放播放器；不关闭刚重新打开的预览
+            const art = document.getElementById('inlineChannelArt');
+            const image = art.querySelector('img');
+            image.addEventListener('load', () => { image.hidden = !image.naturalWidth; });
+            image.addEventListener('error', () => { image.hidden = true; });
+            function updateChannelArt() {
+                if (dialog.open && video.readyState >= video.HAVE_CURRENT_DATA) art.hidden = video.videoWidth > 0;
+            }
+            video.addEventListener('loadeddata', updateChannelArt);
+            video.addEventListener('resize', updateChannelArt);
+            dialog.addEventListener('close', () => { if (!dialog.open) closeInlinePlayer(); });            // Esc 关闭时也要释放播放器
             dialog.addEventListener('click', e => { if (e.target === dialog) closeInlinePlayer(); }); // 点遮罩关闭
             video.addEventListener('playing', () => inlinePlayerStatus(''));
-            video.addEventListener('error', () => { if (!inlinePlayerCleanup) inlinePlayerStatus(inlineForwardReason ? `播放失败：${inlineForwardReason}` : '播放失败，可尝试「新窗口打开」，或复制地址用播放器打开', true); });
+            video.addEventListener('error', async () => {
+                if (!dialog.open || inlinePlayerCleanup || !video.error) return;
+                const session = inlinePlayerSession;
+                const backup = await radioBackupUrl(dialog.dataset.url);
+                if (session !== inlinePlayerSession || !dialog.open) return;
+                if (backup) {
+                    await playInline(backup, document.getElementById('inlinePlayerTitle').textContent, image.getAttribute('src') || '');
+                    return;
+                }
+                inlinePlayerStatus(inlineForwardReason ? `播放失败：${inlineForwardReason}` : '播放失败，可尝试「新窗口打开」，或复制地址用播放器打开', true);
+            });
         });
 
         // 页面加载时初始化
@@ -15507,7 +16104,13 @@ if(success){
                 <button class="btn btn-sm" onclick="closeInlinePlayer()">关闭</button>
             </div>
         </div>
-        <video id="inlinePlayerVideo" controls playsinline></video>
+        <div class="inline-player-frame">
+            <video id="inlinePlayerVideo" controls playsinline></video>
+            <div id="inlineChannelArt" class="inline-channel-art" aria-hidden="true" hidden>
+                <img alt="" hidden>
+                <span></span>
+            </div>
+        </div>
         <p id="inlinePlayerStatus" class="inline-player-status"></p>
     </dialog>
 </body>

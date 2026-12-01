@@ -6,6 +6,7 @@ import { printBlue, printGreen, printYellow, printRed } from "./colorOut.js"
 import { enableTvgNormalize, enableDisplayNameUnify, externalLogoBase } from "../config.js"
 import { getCanonicalMap, normalizeKey, normalizeTvgName, getPlaybackChannelIds } from "./channelNormalize.js"
 import { matchKeywordGroup } from "./groupRulesAPI.js"
+import { getNameSuffixRules, stripNameSuffixes } from "./nameSuffixAPI.js"
 import { normalizeHiddenRules, matchHiddenRule, createKeepFilter } from "./hiddenRules.js"
 import { matchSourceFallbackGroup } from "./sourceGroupFallback.js"
 import { collectOptsUntilUrl, renderOpts, needsOpts } from "./channelOpts.js"
@@ -211,7 +212,7 @@ export function saveConfig(profile, config) {
  * 属性值里可以有逗号（回看模板 `rrsip=A,rrsip=B`，issue #200；外部源频道名写进
  * tvg-id="…"），按第一个逗号切会把属性残渣当成频道名。
  */
-function extinfName(line) {
+export function extinfName(line) {
   let quoted = false
   for (let i = 0; i < line.length; i++) {
     if (line[i] === '"') quoted = !quoted
@@ -223,15 +224,15 @@ function extinfName(line) {
 /**
  * 解析 interface.txt 文件
  */
-export function parseInterfaceTxt({ forTxt = false } = {}) {
+export function parseInterfaceTxt({ forTxt = false, content } = {}) {
   try {
     const interfacePath = dataPath('interface.txt')
-    if (!existsSync(interfacePath)) {
+    if (content === undefined && !existsSync(interfacePath)) {
       printYellow("interface.txt 不存在")
       return []
     }
     
-    const content = readFileSync(interfacePath, 'utf-8')
+    content ??= readFileSync(interfacePath, 'utf-8')
     const lines = (forTxt ? content : markFengshowsLiveUrls(content)).split('\n')
     const groups = {}
     const playbackIds = getPlaybackChannelIds()   // 解析一次：用于逐频道判定有无节目单（issue #38）
@@ -248,13 +249,14 @@ export function parseInterfaceTxt({ forTxt = false } = {}) {
       
       // 解析频道信息
       if (line.startsWith('#EXTINF:')) {
+        const channelName = extinfName(line)
+        const isRadio = / radio="true"/i.test(line.slice(0, line.length - channelName.length))
         const tvgIdMatch = line.match(/tvg-id="([^"]*)"/)
         const tvgNameMatch = line.match(/tvg-name="([^"]*)"/)
         const tvgLogoMatch = line.match(/tvg-logo="([^"]*)"/)
         const groupMatch = line.match(/group-title="([^"]*)"/)
         const sourceIdsMatch = line.match(/source-ids="([^"]*)"/)   // 源归属（issue #29/#68），内部属性
         const catchup = parseCatchupAttrs(line)   // 频道级回看声明（issue #119 / #190）
-        const channelName = extinfName(line)
 
         // 播放地址不一定紧跟 EXTINF——防盗链频道中间夹着 #EXTVLCOPT，
         // 要连同 opts 一起收下，并把游标推到地址行，否则 opt 行会被当成播放地址。
@@ -292,6 +294,7 @@ export function parseInterfaceTxt({ forTxt = false } = {}) {
             tvgId: tvgIdMatch ? tvgIdMatch[1] : '',
             tvgName: tvgName,
             logo,
+            ...(isRadio ? { radio: true } : {}),
             logoStatus: classifyLogo(logo),       // local | source | auto | none
             epgMatched,                            // 该频道是否有节目单
             epgName: epgMatched ? epgId : '',      // 命中的规范名（详情里展示，解释「显示名虽特殊但已归一匹配」）
@@ -475,6 +478,7 @@ export function applyConfig(groups, config, { hiddenCustomGroups = null } = {}) 
     const channelGroupMap = config.channelGroupMap || {}
     const hiddenRules = normalizeHiddenRules(config.hiddenRules)   // 规整一次，循环内复用；无规则时零成本
     const keepFilter = createKeepFilter(config.keepRules, config.keepRuleSources)   // 不生效时为 null
+    const nameSuffixes = getNameSuffixRules()   // 去掉名称后缀（全局，频道别名页）；没配时为空数组
 
     // EPG 名称规整（#39）/ 统一显示名（#56）共用「归一 key → 规范名」映射；构建一次循环内复用，getCanonicalMap 内部按文件 mtime 缓存
     const canonicalMap = (enableTvgNormalize || enableDisplayNameUnify) ? getCanonicalMap() : null
@@ -490,6 +494,11 @@ export function applyConfig(groups, config, { hiddenCustomGroups = null } = {}) 
       const renamedName = protectedAnnouncement ? '' : config.channelRenameMap?.[channelKey]
       if (renamedName) {
         channel.name = renamedName
+      } else if (!protectedAnnouncement && nameSuffixes.length > 0) {
+        // 去掉名称后缀：「民視 HD」「民視(備用)」都显示成「民視」，按名字合并线路的播放器就合成一个台。
+        // 放在屏蔽规则、关键字分组之前，后面按名字判的都看去掉后缀的名字（屏蔽规则另外还认原名）。
+        // 只改显示名，tvg-name 不动；下面「统一显示名」命中规范名时仍以规范名为准。
+        channel.name = stripNameSuffixes(channel.name, nameSuffixes)
       }
 
       // 跳过隐藏的频道（按分组独立隐藏）。公告频道同样可隐藏：它只是不能删、不能挪、不能改名。
@@ -723,7 +732,7 @@ export function generateM3u8(groups) {
   groups.forEach(group => {
     group.channels.forEach(channel => {
       const catchupAttr = renderCatchupAttrs(channel)
-      content += `#EXTINF:-1 tvg-id="${channel.tvgId}" tvg-name="${channel.tvgName}" tvg-logo="${channel.logo}"${catchupAttr} group-title="${group.name}",${channel.name}\n`
+      content += `#EXTINF:-1 tvg-id="${channel.tvgId}" tvg-name="${channel.tvgName}" tvg-logo="${channel.logo}"${channel.radio ? ' radio="true"' : ''}${catchupAttr} group-title="${group.name}",${channel.name}\n`
       // 防盗链频道的请求头必须夹在 EXTINF 和地址之间；无 opts 时为空串，输出不变
       content += renderOpts(channel.opts)
       content += `${channel.url}\n`
