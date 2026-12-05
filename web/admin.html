@@ -3755,6 +3755,12 @@
         #extractorDetail .login-state-badge { max-width: 100%; margin-left: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.6; }
         #extractorDetail .login-state-badge.off { color: var(--ui-text-secondary); }
         #extractorDetail .bookmarklet-actions { flex-wrap: wrap; }
+        #extractorDetail .youtube-account { border-inline-start: 4px solid var(--ui-ink); }
+        .youtube-account #youtubeCookieImport { min-height: 44px; padding: 10px 22px; font-size: 15px; font-weight: 650; }
+        .youtube-account .youtube-export-help {
+            padding: 8px 0; border: 0; background: transparent; color: var(--ui-link);
+            font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+        }
         #extractorDetail .bookmarklet-link,
         #extractorDetail .btn-success {
             color: var(--ui-on-ink);
@@ -4574,6 +4580,12 @@
                               oninput="fitRuleListInput(this)" onkeydown="submitOnModEnter(event, addGroupRule)"></textarea>
                     <div class="system-config-hint" style="margin:6px 0 0;">「未分组」里名字含其中任一关键字的频道，自动归到这个分组。Ctrl+Enter（Mac 上 ⌘+Enter）保存。</div>
                 </div>
+                <div>
+                    <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; color:var(--ui-text); font-size:13px;">
+                        <input type="checkbox" id="groupRuleSortByKeywords">组内按关键字顺序排列
+                    </label>
+                    <div class="system-config-hint" style="margin:6px 0 0;">勾选后整个分组（含源自带分组、手动移进来的频道）按上面关键字的先后排，没匹配上的放后面，刷新也不乱；「我的频道」里这个分组就不能再手动拖了。</div>
+                </div>
             </div>
             <div class="modal-actions form-modal-actions">
                 <button type="button" class="btn btn-sm" onclick="closeFormModal('groupRuleModal')">取消</button>
@@ -5054,6 +5066,7 @@
                         <li>名字含关键字的<strong>未分组</strong>频道自动归到对应分组，如 分组 <code>央视</code> ← 关键字 <code>CCTV, 央视</code>。</li>
                         <li>多条规则从上到下，首条命中生效。</li>
                         <li>刷新也不丢；<strong>不影响源已分好的分组，手动移动优先</strong>。</li>
+                        <li>规则里勾「组内按关键字顺序排列」，整个分组就按关键字的先后排。</li>
                         <li>保存后下次刷新播放列表即生效。</li>
                     </ol></div>
                     </div>
@@ -5265,7 +5278,7 @@
                                 <strong>当前版本</strong>
                             </div>
                             <div class="about-version-body">
-                                <span id="versionText">v5.3.0</span>
+                                <span id="versionText">v5.8.0</span>
                                 <button class="btn btn-sm" onclick="checkUpdate()" id="checkUpdateBtn">检查更新</button>
                             </div>
                             <div id="updateInfo" class="about-update-info" style="display: none;"></div>
@@ -5648,16 +5661,63 @@
             if (!input) return;
             const events = document.getElementById('youtubeEvents');
             let busy = false;
+            let accountRevision = 0;
+            const file = document.getElementById('youtubeCookieFile');
+            const importBtn = document.getElementById('youtubeCookieImport');
+            const clearBtn = document.getElementById('youtubeCookieClear');
+            const cookieState = document.getElementById('youtubeCookieState');
+            const cookieFeedback = document.getElementById('youtubeCookieFeedback');
+            function showAccount(result) {
+                // 带账号的请求发现 YouTube 不认这份 Cookie 时，服务端记下结论（同一句也进提醒中心）
+                cookieState.textContent = result.rejected ? '⚠️ Cookie 已失效 · 请替换' : result.configured ? '已配置' : '当前匿名 · 可直接观看公开直播';
+                importBtn.textContent = result.configured ? '替换 cookies.txt' : '导入 cookies.txt';
+                clearBtn.hidden = !result.configured;
+            }
+            // 查看场次、检查播放、场次状态都是带账号的请求：做完再读一次，Cookie 失效了徽标马上跟着变
+            function recheckAccount() {
+                const revision = accountRevision;
+                extractorPost({ action: 'youtubeCookies', op: 'status' }).then(result => {
+                    if (input.isConnected && revision === accountRevision && result.success) showAccount(result);
+                }).catch(() => {});
+            }
+            async function account(op, selected) {
+                importBtn.disabled = clearBtn.disabled = true;
+                try {
+                    if (selected && selected.size > 65536) throw new Error('请选择 64 KB 以内的 cookies.txt');
+                    const fields = selected ? { payload: await selected.text() } : {};
+                    const result = await extractorPost({ action: 'youtubeCookies', op, ...fields });
+                    if (!input.isConnected) return;
+                    if (!result.success) throw new Error(result.message || '读取账号配置失败');
+                    showAccount(result);
+                    if (op !== 'status') {
+                        accountRevision++;
+                        events.replaceChildren();
+                        cookieFeedback.textContent = result.configured ? '已保存，重新打开频道即使用此账号。' : '已清除，已恢复匿名访问。';
+                        for (const result of document.querySelectorAll('[data-youtube-result]')) result.textContent = '';
+                        refreshStatuses();
+                    }
+                } catch (err) {
+                    if (op === 'status') cookieState.textContent = '状态未知';
+                    cookieFeedback.textContent = err.message || '无法连接源管理接口';
+                } finally {
+                    file.value = '';
+                    importBtn.disabled = clearBtn.disabled = false;
+                }
+            }
+            importBtn.onclick = () => file.click();
+            file.onchange = () => { if (file.files.length) account('import', file.files[0]); };
+            clearBtn.onclick = () => account('clear');
             async function submit(action, fields, feedback = events) {
                 if (busy) return;
                 busy = true;
+                const revision = accountRevision;
                 const controls = input.closest('.bookmarklet-section').querySelectorAll('button,input');
                 controls.forEach(el => { el.disabled = true; });
                 feedback.textContent = action === 'youtubeInspect' ? '正在查询 YouTube 场次…'
                     : action === 'youtubeCheck' ? '正在从部署机器检查直播入口，请稍候…' : '正在更新订阅…';
                 try {
                     const result = await extractorPost({ action, ...fields });
-                    if (!input.isConnected) return;
+                    if (!input.isConnected || revision !== accountRevision) return;
                     if (!result.success) { feedback.textContent = result.message || 'YouTube 请求失败'; return; }
                     if (action === 'youtubeCheck') { feedback.textContent = result.message; return; }
                     if (action !== 'youtubeInspect') {
@@ -5668,7 +5728,7 @@
                     }
                     events.replaceChildren();
                     const heading = document.createElement('p');
-                    heading.textContent = result.item.name + (result.events.length ? ' · 当前场次' : ' · 暂无公开直播或预约');
+                    heading.textContent = result.item.name + (result.events.length ? ' · 当前场次' : ' · 暂无可观看的直播或预约');
                     const follow = document.createElement('button');
                     follow.className = 'btn btn-sm'; follow.textContent = '关注此频道';
                     follow.onclick = () => submit('youtubeAdd', { url: 'https://www.youtube.com/channel/' + result.item.channelId });
@@ -5684,7 +5744,10 @@
                         events.append(p);
                     }
                 } catch { feedback.textContent = '无法连接源管理接口'; }
-                finally { busy = false; controls.forEach(el => { el.disabled = false; }); }
+                finally {
+                    busy = false; controls.forEach(el => { el.disabled = false; });
+                    if (action === 'youtubeInspect' || action === 'youtubeCheck') recheckAccount();
+                }
             }
             document.getElementById('youtubeInspect').onclick = () => submit('youtubeInspect', { url: input.value });
             document.getElementById('youtubeAdd').onclick = () => submit('youtubeAdd', { url: input.value });
@@ -5698,9 +5761,13 @@
             // 固定场次的状态：结束了的标出来，攒一起给个「全部移除」（场次结束后不会自动删）
             const STATUS_TEXT = { live: '直播中', upcoming: '已预约', ended: '已结束', unavailable: '已失效（被删除或设为私享）' };
             const statusSpans = [...document.querySelectorAll('[data-youtube-status]')];
-            if (statusSpans.length) {
+            function refreshStatuses() {
+                for (const span of statusSpans) span.textContent = '';
+                document.getElementById('youtubeEnded').hidden = true;
+                if (!statusSpans.length) return;
+                const revision = accountRevision;
                 extractorPost({ action: 'youtubeStatus' }).then(result => {
-                    if (!input.isConnected || !result.success) return;
+                    if (!input.isConnected || revision !== accountRevision || !result.success) return;
                     const done = [];
                     for (const span of statusSpans) {
                         const status = result.statuses?.[span.dataset.youtubeStatus];
@@ -5717,8 +5784,11 @@
                     button.onclick = () => submit('youtubeRemove', { refs: done });
                     bar.append(`有 ${done.length} 场固定场次已经结束或失效，留着打开只会提示已结束。`, button);
                     bar.hidden = false;
-                }).catch(() => {});
+                }).catch(() => {}).then(recheckAccount);
             }
+
+            refreshStatuses();
+            account('status');
 
             // 解析组件（yt-dlp）：打开时只读本机版本；点「检查更新」才去查 PyPI
             const runtimeText = document.getElementById('youtubeRuntimeText');
@@ -5853,6 +5923,33 @@
             return html;
         }
 
+        function youtubeCookiePanelHtml() {
+            return `<section class="bookmarklet-section youtube-account" aria-label="YouTube 账号 Cookie">
+                    <div class="bookmarklet-title"><strong>YouTube 账号 Cookie</strong> <span class="login-state-badge" id="youtubeCookieState" aria-live="polite">读取中…</span></div>
+                    <input type="file" id="youtubeCookieFile" accept=".txt,text/plain" hidden>
+                    <div class="bookmarklet-actions">
+                      <button type="button" class="btn btn-primary" id="youtubeCookieImport" disabled>导入 cookies.txt</button>
+                      <button type="button" class="youtube-export-help" aria-controls="youtubeCookieGuide" aria-expanded="false"
+                        onclick="const guide = document.getElementById('youtubeCookieGuide'); guide.hidden = !guide.hidden; this.setAttribute('aria-expanded', String(!guide.hidden))">如何导出 cookies.txt？</button>
+                      <button type="button" class="btn btn-sm" id="youtubeCookieClear" hidden>清除 Cookie</button>
+                    </div>
+                    <p>导入后，整台服务器会使用该账号查看场次和播放直播。持有播放链接的人也可能观看该账号有权访问的内容。</p>
+                    <p>请选择仅含 youtube.com 的 Netscape 格式 cookies.txt（最多 64 KB）。Cookie 单独保存在数据卷中，迁移配置后需重新导入。</p>
+                    <div id="youtubeCookieGuide" class="system-config-hint" hidden>
+                      <strong>用电脑上的 Chrome 导出</strong>
+                      <ol class="hint-list">
+                        <li>从 Chrome 应用商店安装 <a href="https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc" target="_blank" rel="noopener noreferrer">Get cookies.txt LOCALLY</a>。打开「管理扩展程序」，在该扩展的「详情」中开启「在无痕模式下启用」。</li>
+                        <li>新建无痕窗口，只开一个标签页。进入 YouTube，登录要给 IPTV 使用的账号。</li>
+                        <li>登录后，在<strong>同一个标签页</strong>的地址栏输入 <code>https://www.youtube.com/robots.txt</code> 并回车。看到纯文字页面即可。</li>
+                        <li>点地址栏旁的拼图图标，打开该扩展。在「Export Format」选「Netscape」，点「Export」保存当前 YouTube 站点的文件，然后关闭无痕窗口。</li>
+                        <li>回到这里，点「导入 cookies.txt」（已有账号时点「替换 cookies.txt」），选择刚下载的 .txt 文件。看到「已配置」后，可点订阅旁的「检查播放」试用。</li>
+                      </ol>
+                      <p>文件含有账号登录凭据，请只导入自己的 IPTV 后台。<a href="https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies" target="_blank" rel="noopener noreferrer">yt-dlp 官方导出说明</a></p>
+                    </div>
+                    <span id="youtubeCookieFeedback" role="status"></span>
+                 </section>`;
+        }
+
         // 模块可以声明 helper，在自己的卡片里多渲染一块辅助 UI。
         // markup 留在这里而不是模块文件：配套的 CSS、引导弹窗、bookmarklet 代码都在本页。
         function extractorHelperHtml(key, secretsSet, config, health) {
@@ -5864,7 +5961,7 @@
                     <div class="bookmarklet-actions"><input type="text" id="youtubeInput" maxlength="2048" placeholder="用户名、频道 ID、频道或视频分享链接">
                     <button class="btn btn-sm" id="youtubeInspect">查看场次</button>
                     <button class="btn btn-sm btn-primary" id="youtubeAdd">关注频道</button></div>
-                    <p>频道、直播、视频和 Shorts 链接都用于关注所属频道。未开播时保留，播放时选择频道当前的首场公开直播。同时开好几路的（如新闻台），点「查看场次」，在要看的那一场后面点「订阅此场」。</p>
+                    <p>频道、直播、视频和 Shorts 链接都用于关注所属频道。未开播时保留，播放时选择频道当前可观看的首场直播。同时开好几路的（如新闻台），点「查看场次」，在要看的那一场后面点「订阅此场」。</p>
                     <div id="youtubeEvents" aria-live="polite"></div>
                     <div id="youtubeEnded" class="youtube-ended" hidden></div>
                     <div id="youtubeSaved">${rows.length ? '' : '<p>还没有订阅。添加第一个频道后，它会出现在 M3U 的「YouTube 直播」分组。</p>'}${rows.map(row => `<p>${escapeHtml(row.name)} · ${row.videoId ? '固定场次' : '关注频道'}${row.videoId ? `<span class="youtube-status" data-youtube-status="${escapeHtml(row.videoId)}"></span>` : ''}
@@ -7050,6 +7147,7 @@
                     </div>
                     ${canManualRefresh ? `<button class="btn btn-sm btn-primary" onclick="refreshExtractorNow('${escapeHtml(m.id)}')">立即刷新</button>` : ''}
                 </div>
+                ${m.helper === 'youtube-subscriptions' ? youtubeCookiePanelHtml() : ''}
                 <div style="font-size:12px; margin-bottom:12px;">${extractorHealthHtml(m.health || {})}</div>
                 ${extractorChannelsHtml(m)}
                 <div style="border-top:1px solid var(--ui-line); padding-top:12px;">
@@ -8318,7 +8416,7 @@
                 const upDisabled = i === 0 ? 'disabled style="opacity:.4;cursor:not-allowed;"' : '';
                 const downDisabled = i === groupRulesData.length - 1 ? 'disabled style="opacity:.4;cursor:not-allowed;"' : '';
                 return `<div style="border:1px solid var(--ui-line);border-radius:6px;padding:10px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                    <div style="min-width:0;"><span style="color:var(--ui-faint);font-size:12px;margin-right:6px;">${i + 1}.</span><strong>${escapeHtml(g)}</strong> <span style="color:var(--ui-subtle);font-size:12px;">←</span> <span style="font-size:13px;color:var(--ui-text-secondary);word-break:break-all;">${escapeHtml(kws.join('、'))}</span></div>
+                    <div style="min-width:0;"><span style="color:var(--ui-faint);font-size:12px;margin-right:6px;">${i + 1}.</span><strong>${escapeHtml(g)}</strong> <span style="color:var(--ui-subtle);font-size:12px;">←</span> <span style="font-size:13px;color:var(--ui-text-secondary);word-break:break-all;">${escapeHtml(kws.join('、'))}</span>${r.sortByKeywords ? ' <span style="font-size:12px;color:var(--ui-subtle);white-space:nowrap;">· 组内按关键字顺序排列</span>' : ''}</div>
                     <div style="display:flex;gap:6px;flex-shrink:0;">
                         <button class="btn btn-sm" title="上移（提高优先级）" onclick="moveGroupRule('${gEsc}', 'up')" ${upDisabled}>↑</button>
                         <button class="btn btn-sm" title="下移（降低优先级）" onclick="moveGroupRule('${gEsc}', 'down')" ${downDisabled}>↓</button>
@@ -8340,6 +8438,7 @@
             const g = document.getElementById('groupRuleName');
             g.value = ''; g.readOnly = false;
             document.getElementById('groupRuleKeywords').value = '';
+            document.getElementById('groupRuleSortByKeywords').checked = false;
             document.getElementById('groupRuleModalTitle').textContent = '添加分组规则';
             document.getElementById('groupRuleSaveBtn').textContent = '添加规则';
             openFormModal('groupRuleModal', 'groupRuleName');
@@ -8350,7 +8449,8 @@
             const group = document.getElementById('groupRuleName').value;
             const keywords = document.getElementById('groupRuleKeywords').value;
             const editing = document.getElementById('groupRuleName').readOnly;
-            const r = await groupRulesPost({ action: 'setRule', group, keywords });
+            const sortByKeywords = document.getElementById('groupRuleSortByKeywords').checked;
+            const r = await groupRulesPost({ action: 'setRule', group, keywords, sortByKeywords });
             if (r.success) {
                 groupRulesData = r.data; renderGroupRules();
                 closeFormModal('groupRuleModal');
@@ -8365,6 +8465,7 @@
             const g = document.getElementById('groupRuleName');
             g.value = rule.group; g.readOnly = true;
             document.getElementById('groupRuleKeywords').value = (rule.keywords || []).join(', ');
+            document.getElementById('groupRuleSortByKeywords').checked = rule.sortByKeywords === true;
             document.getElementById('groupRuleModalTitle').textContent = `编辑「${rule.group}」`;
             document.getElementById('groupRuleSaveBtn').textContent = '保存修改';
             openFormModal('groupRuleModal', 'groupRuleKeywords');
@@ -9611,13 +9712,17 @@
                         return;
                     }
                 }
-                if (!myPlaylistOriginalData || myPlaylistOriginalData.length === 0) {
-                    await loadMyPlaylist(false);
-                }
+                // 每次都现取频道列表：页面里那份是打开页面 / 上次进「我的频道」时取的，
+                // 这之后才添加、导入的源不在里面，拿它来对会一个都对不上
+                await loadMyPlaylist(false);
                 let added = 0;
+                let matched = 0;
                 for (const group of myPlaylistOriginalData) {
                     for (const ch of (group.channels || [])) {
-                        if (ch.url && deadUrls.has(ch.url)) {
+                        // 开了「经网络代理转发」/ 最高画质起播的源，列表里的地址是本机入口，原地址在 identityUrl；
+                        // 检测报的是原地址，两个都要认
+                        if ((ch.url && deadUrls.has(ch.url)) || (ch.identityUrl && deadUrls.has(ch.identityUrl))) {
+                            matched++;
                             const key = `${group.name}::${ch.id}`;
                             if (!myPlaylistConfig.hiddenChannels.includes(key)) {
                                 myPlaylistConfig.hiddenChannels.push(key);
@@ -9627,7 +9732,9 @@
                     }
                 }
                 if (added === 0) {
-                    showStatus('失效频道不在当前档列表中（可能已被隐藏或按档过滤）', 'info');
+                    showStatus(matched > 0
+                        ? '这些失效频道在当前档已经是隐藏状态'
+                        : '这些失效频道不在播放列表里（该源没启用时会这样），不用隐藏', 'info');
                     return;
                 }
                 const response = await fetch(mpConfigUrl(), {
@@ -9904,6 +10011,7 @@
                             </label>
                             <div class="form-hint">默认关闭。开启后，网页播放由服务器携带上方 UA 及频道自带请求头获取清单和视频分片，会占用服务器视频带宽；订阅内容和电视播放方式不变。修改后点「导入并保存」。</div>
                         </div>
+                        ${sourceCatchupField(index, source)}
                         ${externalProxyField(index, source, { list: !source.localImport, saveLabel: '导入并保存' })}
                         ${!source.localImport ? `
                         <div class="external-field">
@@ -10389,6 +10497,92 @@
                 const externalPayload = await externalRes.json();
                 adoptExternalConfig(normalizeExternalConfig(externalPayload));
                 renderExternalSources();
+            }
+        }
+
+        // 订阅源「回看模板」：订阅里没写回看的频道，用这里的模板代替订阅头的咪咕模板，
+        // 或标成不支持回看。字段与频道同名（catchup / catchupDays / catchupSource），
+        // 合并规则在服务端 utils/channelCatchup.js 的 withSourceCatchup。
+        const SOURCE_CATCHUP_EXAMPLE = '&playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}';
+        function sourceCatchupField(index, source) {
+            const off = source.catchup === 'none';
+            const issue = sourceCatchupTemplateIssue(source.catchupSource);
+            return `
+                        <div class="external-field">
+                            <label>回看模板（可选）</label>
+                            <input type="text" id="srcCatchupTpl_${index}" value="${escapeHtml(source.catchupSource || '')}" oninput="setSourceCatchupTemplate(${index}, this.value)" placeholder="例：${escapeHtml(SOURCE_CATCHUP_EXAMPLE)}" ${off ? 'disabled' : ''}>
+                            <div class="form-hint" id="srcCatchupWarn_${index}" style="color: var(--ui-warning);${issue ? '' : ' display: none;'}">${escapeHtml(issue)}</div>
+                            <label style="margin-top: 6px;">回看天数（可选）</label>
+                            <input type="number" id="srcCatchupDays_${index}" min="1" max="365" step="1" value="${escapeHtml(String(source.catchupDays ?? ''))}" onchange="setSourceCatchupDays(${index}, this)" placeholder="不填由播放器决定" style="max-width: 160px;" ${off ? 'disabled' : ''}>
+                            <label style="margin-top: 6px;">
+                                <input type="checkbox" ${off ? 'checked' : ''} onchange="setSourceCatchupOff(${index}, this.checked)">
+                                本源不支持回看
+                            </label>
+                            <div class="form-hint"><ol class="hint-list">
+                                <li>订阅里没写回看的频道，默认套用咪咕的回看参数，换成别家的源点回放还是直播。在这里填上这个源的回看模板，这些频道就按它回看；订阅里自己写了回看模板的频道保持不变。</li>
+                                <li>频道地址里已经有 <code>?</code> 的用 <code>&amp;</code> 开头，没有的用 <code>?</code> 开头；也可以填完整网址。</li>
+                                <li>这个源根本不能回看的，勾「本源不支持回看」，播放器里就不再显示点不开的回看入口。</li>
+                                <li>改完点「导入并保存」，播放器里刷新一次订阅。</li>
+                            </ol></div>
+                        </div>`;
+        }
+
+        // 与服务端 channelCatchup.js 的 cleanSource 同一套规则：不合规的模板服务端会整条丢弃，
+        // 在这里先说出来，免得用户以为填了就生效
+        function sourceCatchupTemplateIssue(value) {
+            const raw = String(value || '');
+            const v = raw.trim();
+            if (!v) return '';
+            if (/["\u0000-\u001f\u007f-\u009f]/.test(raw) || /\s/.test(v)) return '模板里不能有空格或引号，现在这样填不会生效。';
+            if (v.length > 1024) return '模板超过 1024 个字符，不会生效。';
+            if (v.includes('${replace}')) return '模板里不能有 ${replace}，不会生效。';
+            if (v.endsWith('=')) return '模板不能以 = 结尾，不会生效。';
+            if (!/^[?&]/.test(v) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) return '模板一般以 ? 或 & 开头，或者是完整网址；现在会直接接在频道地址后面，多半回看不了。';
+            return '';
+        }
+
+        function setSourceCatchupTemplate(index, value) {
+            const v = String(value || '').trim();
+            if (v) {
+                updateExternalField(index, 'catchupSource', v);
+            } else {
+                // 留空 = 不设：删掉字段，而不是存空串
+                delete externalConfig.sources[index].catchupSource;
+                setSaveDirty('ext');
+            }
+            const warn = document.getElementById(`srcCatchupWarn_${index}`);
+            if (warn) {
+                const issue = sourceCatchupTemplateIssue(value);
+                warn.textContent = issue;
+                warn.style.display = issue ? '' : 'none';
+            }
+        }
+
+        function setSourceCatchupDays(index, input) {
+            const raw = String(input.value || '').trim();
+            const n = Number(raw);
+            if (raw === '' || !Number.isFinite(n)) {
+                input.value = '';
+                delete externalConfig.sources[index].catchupDays;
+                setSaveDirty('ext');
+                return;
+            }
+            const value = Math.min(365, Math.max(1, Math.round(n)));
+            input.value = String(value);
+            updateExternalField(index, 'catchupDays', value);
+        }
+
+        function setSourceCatchupOff(index, off) {
+            if (off) {
+                updateExternalField(index, 'catchup', 'none');
+            } else {
+                delete externalConfig.sources[index].catchup;
+                setSaveDirty('ext');
+            }
+            // 模板和天数不清：取消勾选后原样恢复
+            for (const id of [`srcCatchupTpl_${index}`, `srcCatchupDays_${index}`]) {
+                const el = document.getElementById(id);
+                if (el) el.disabled = off;
             }
         }
 
@@ -11816,6 +12010,7 @@ if(success){
             channelGroupMap: {},
             channelRenameMap: {},
             channelOrder: {},
+            channelOrderNames: {},  // 存顺序时各条的显示名，频道 ID 变了时服务端按名字找回原位
             hiddenChannels: [],
             customGroups: [],
             groupOrder: [],
@@ -13179,7 +13374,7 @@ if(success){
             const isCustomGroup = isCustomGroupName(group.name);
             // 按钮不置灰：点了用提示说明原因（触屏上看不到悬停说明）
             const hideSkip = isUngrouped || isCustomGroup ? null : groupHidePlanItem(group).skip;
-            const isNameSorted = !!(myPlaylistConfig.groupSortMode && myPlaylistConfig.groupSortMode[group.name] === 'name');
+            const autoSort = groupAutoSort(group.name);
             const atTop = isUngrouped || groupIndex <= groupOrderFloor();
             const atBottom = isUngrouped || groupIndex === myPlaylistData.length - 1;
             // 左栏多选中：这排按钮不响应原操作，点了说明原因（不用 disabled，触屏上看不到悬停说明）
@@ -13200,7 +13395,7 @@ if(success){
                     </div>
                     <span class="group-action-label">组内频道</span>
                     <div class="group-action-btns">
-                        <button class="btn btn-sm" onclick="toggleGroupSort()" title="点击切换：手动拖拽 ⇄ 按名称自动排序（中文按拼音、含数字按数值）">排序：${isNameSorted ? '名称' : '手动'}</button>
+                        <button class="btn btn-sm" onclick="toggleGroupSort()" title="${autoSort === 'keyword' ? '按「设置 → 自动分组」里这个分组的关键字先后排，要改顺序去那里编辑规则' : '点击切换：手动拖拽 ⇄ 按名称自动排序（中文按拼音、含数字按数值）'}">排序：${autoSort === 'keyword' ? '关键字' : autoSort === 'name' ? '名称' : '手动'}</button>
                         <button class="btn btn-primary btn-sm" onclick="toggleBatchMode()">批量管理</button>
                     </div>
                 </div>
@@ -13363,7 +13558,11 @@ if(success){
                 groupIndex = selectedGroupIndex;
                 header.style.display = 'flex';
                 title.textContent = `${group.name} (${group.channels.length}个频道)`;
-                const isNameSorted = !!(myPlaylistConfig.groupSortMode && myPlaylistConfig.groupSortMode[group.name] === 'name');
+                const autoSort = groupAutoSort(group.name);
+                const isAutoSorted = !!autoSort;   // 按关键字 / 按名称自动排的组不能手动调先后
+                const edgeLockHint = autoSort === 'keyword'
+                    ? '该分组按「设置 → 自动分组」里的关键字排序，不能手动调整'
+                    : '该分组为「名称自动排序」，切换为手动排序后才能整块移动';
                 const isProtectedAnnouncement = isSystemAnnouncementGroup(group);
 
                 // 根据批量模式显示不同的操作按钮
@@ -13395,8 +13594,8 @@ if(success){
                                 </span>
                                 <span class="group-action-set">
                                     <span class="group-action-sub">组内排序</span>
-                                    <button class="btn btn-sm" onclick="moveSelectedToEdge('top')" ${selectedCount === 0 || isNameSorted ? 'disabled' : ''} title="${isNameSorted ? '该分组为「名称自动排序」，切换为手动排序后才能整块移动' : '把选中的频道整块移到本分组最前'}">⤒ 移到最前 (${selectedCount})</button>
-                                    <button class="btn btn-sm" onclick="moveSelectedToEdge('bottom')" ${selectedCount === 0 || isNameSorted ? 'disabled' : ''} title="${isNameSorted ? '该分组为「名称自动排序」，切换为手动排序后才能整块移动' : '把选中的频道整块移到本分组最后'}">⤓ 移到最后 (${selectedCount})</button>
+                                    <button class="btn btn-sm" onclick="moveSelectedToEdge('top')" ${selectedCount === 0 || isAutoSorted ? 'disabled' : ''} title="${isAutoSorted ? edgeLockHint : '把选中的频道整块移到本分组最前'}">⤒ 移到最前 (${selectedCount})</button>
+                                    <button class="btn btn-sm" onclick="moveSelectedToEdge('bottom')" ${selectedCount === 0 || isAutoSorted ? 'disabled' : ''} title="${isAutoSorted ? edgeLockHint : '把选中的频道整块移到本分组最后'}">⤓ 移到最后 (${selectedCount})</button>
                                 </span>
                             </div>
                         </div>
@@ -13422,12 +13621,12 @@ if(success){
                                 const isProtected = isSystemAnnouncementChannel(channel);
                                 return `
                                 <div class="my-playlist-channel ${isBatchMode ? 'batch-mode' : ''} ${isProtected ? 'system-announcement' : ''} ${channel.id === lastEditedChannelId ? 'recently-edited' : ''}" data-channel-id="${channel.id}"
-                                     ${!isProtected && !isBatchMode && !isNameSorted ? `draggable="true" ondragstart="onChannelDragStart(event, '${channel.id}')" ondragend="onChannelDragEnd(event)" ondragover="onChannelDragOver(event)" ondrop="onChannelDrop(event, '${channel.id}')"` : ''}>
+                                     ${!isProtected && !isBatchMode && !isAutoSorted ? `draggable="true" ondragstart="onChannelDragStart(event, '${channel.id}')" ondragend="onChannelDragEnd(event)" ondragover="onChannelDragOver(event)" ondrop="onChannelDrop(event, '${channel.id}')"` : ''}>
                                     ${isProtected ? `<span class="channel-drag-handle" aria-hidden="true" title="系统公告固定置顶">🔒</span>` : isBatchMode ? `
                                         <input type="checkbox" class="my-playlist-channel-checkbox"
                                                onchange="toggleChannelSelection('${channel.id}')"
                                                ${selectedChannels.has(channel.id) ? 'checked' : ''}>
-                                    ` : (isNameSorted ? `<span class="channel-drag-handle" aria-hidden="true"></span>` : `<span class="channel-drag-handle" aria-hidden="true" title="拖拽排序">⠿</span>`)}
+                                    ` : (isAutoSorted ? `<span class="channel-drag-handle" aria-hidden="true"></span>` : `<span class="channel-drag-handle" aria-hidden="true" title="拖拽排序">⠿</span>`)}
                                     ${channelStatusDots(channel)}
                                     <div class="my-playlist-channel-name" title="点击查看详情：${channel.name}" onclick="showChannelDetail('${channel.id}', false)" style="cursor: pointer;">
                                         <span class="channel-detail-hint" aria-hidden="true">ⓘ</span>${channel.name}${channelSourceBadge(channel)}${isBatchMode ? '' : sameNameBadge(channel)}
@@ -13805,6 +14004,10 @@ if(success){
             if (config.channelOrder && currentName in config.channelOrder) {
                 config.channelOrder[newName] = config.channelOrder[currentName];
                 delete config.channelOrder[currentName];
+            }
+            if (config.channelOrderNames && currentName in config.channelOrderNames) {
+                config.channelOrderNames[newName] = config.channelOrderNames[currentName];
+                delete config.channelOrderNames[currentName];
             }
         }
 
@@ -14451,6 +14654,14 @@ if(success){
             }
         }
 
+        // 分组的组内自动排序方式：'keyword'（「设置 → 自动分组」的规则勾了按关键字顺序排列，全局生效，
+        // 服务端在分组上标 keywordSorted）优先于 'name'（本档切成按名称）；'' 为手动拖拽。前两种都不能手动调先后。
+        function groupAutoSort(groupName) {
+            const group = (myPlaylistData || []).find(g => g.name === groupName);
+            if (group && group.keywordSorted) return 'keyword';
+            return (myPlaylistConfig.groupSortMode || {})[groupName] === 'name' ? 'name' : '';
+        }
+
         // 切换当前分组的「组内排序方式」：按名称自动 ↔ 手动拖拽
         async function toggleGroupSort() {
             if (isViewingDeleted || myPlaylistData.length === 0 || selectedGroupIndex >= myPlaylistData.length) return;
@@ -14460,12 +14671,17 @@ if(success){
                 return;
             }
             if (!myPlaylistConfig.groupSortMode) myPlaylistConfig.groupSortMode = {};
+            if (groupAutoSort(group.name) === 'keyword') {
+                showStatus('这个分组按「设置 → 自动分组」里的关键字排序，要改顺序请去那里编辑规则', 'error');
+                return;
+            }
             if (myPlaylistConfig.groupSortMode[group.name] === 'name') {
                 delete myPlaylistConfig.groupSortMode[group.name];   // 改回手动
             } else {
                 myPlaylistConfig.groupSortMode[group.name] = 'name'; // 按名称自动排序
                 // 切到自动排序时清掉该组残留的手动顺序，避免歧义
                 if (myPlaylistConfig.channelOrder) delete myPlaylistConfig.channelOrder[group.name];
+                if (myPlaylistConfig.channelOrderNames) delete myPlaylistConfig.channelOrderNames[group.name];
             }
             await saveMyPlaylist();
             await loadMyPlaylist(false);
@@ -14529,6 +14745,7 @@ if(success){
             if (resetMoves) {
                 myPlaylistConfig.channelGroupMap = {};
                 myPlaylistConfig.channelOrder = {};
+                myPlaylistConfig.channelOrderNames = {};
                 myPlaylistConfig.groupSortMode = {};
                 parts.push('频道移动和组内顺序');
             }
@@ -14673,6 +14890,21 @@ if(success){
             }
         }
 
+        // 存一个分组的手动顺序（拖拽、整块移到组首/组尾、同名线路 ↑↓ 共用）。
+        // 顺带记下每条当时的显示名：订阅源换了地址、频道 ID 跟着变时，服务端按名字把新 ID
+        // 放回原位（sortChannelsByOrder），手动顺序不会整组掉到组尾。
+        function setGroupChannelOrder(groupName, channels, keyOf) {
+            if (!myPlaylistConfig.channelOrder) myPlaylistConfig.channelOrder = {};
+            if (!myPlaylistConfig.channelOrderNames) myPlaylistConfig.channelOrderNames = {};
+            const names = {};
+            myPlaylistConfig.channelOrder[groupName] = channels.map(channel => {
+                const key = keyOf(channel);
+                if (channel.name) names[key] = channel.name;
+                return key;
+            });
+            myPlaylistConfig.channelOrderNames[groupName] = names;
+        }
+
         // 批量把选中的频道整块移到当前分组的最前 / 最后（组内排序，issue #83）
         // 相比逐个拖拽，可一次把一整批（如整源频道）作为一块塞到组首/组尾
         async function moveSelectedToEdge(edge) {
@@ -14680,9 +14912,10 @@ if(success){
             if (isViewingDeleted || myPlaylistData.length === 0 || selectedGroupIndex >= myPlaylistData.length) return;
             const group = myPlaylistData[selectedGroupIndex];
             if (!group || !Array.isArray(group.channels)) return;
-            // 名称自动排序的分组会忽略 channelOrder，整块移动不生效——直接拦住（UI 上按钮也已置灰）
-            if (myPlaylistConfig.groupSortMode && myPlaylistConfig.groupSortMode[group.name] === 'name') {
-                showStatus('该分组为「名称自动排序」，请先切换为手动排序', 'error');
+            // 按关键字 / 按名称自动排序的分组会忽略 channelOrder，整块移动不生效——直接拦住（UI 上按钮也已置灰）
+            const autoSort = groupAutoSort(group.name);
+            if (autoSort) {
+                showStatus(autoSort === 'keyword' ? '该分组按「设置 → 自动分组」里的关键字排序，不能手动调整' : '该分组为「名称自动排序」，请先切换为手动排序', 'error');
                 return;
             }
 
@@ -14693,8 +14926,7 @@ if(success){
             group.channels = edge === 'top' ? [...picked, ...rest] : [...rest, ...picked];
 
             // 持久化该显示分组的频道顺序（键为 原始分组::频道ID，与拖拽排序完全一致）
-            if (!myPlaylistConfig.channelOrder) myPlaylistConfig.channelOrder = {};
-            myPlaylistConfig.channelOrder[group.name] = group.channels.map(c => `${c.originalGroup}::${c.id}`);
+            setGroupChannelOrder(group.name, group.channels, c => `${c.originalGroup}::${c.id}`);
 
             renderGroupDetail(); // 保留批量模式与选中态，仅重渲染详情区
 
@@ -15034,11 +15266,12 @@ if(success){
                 <h4>同名线路 · ${lines.length} 条</h4>
                 <p class="channel-detail-help">所有分组里叫「${escapeHtml(target.name)}」的频道${hiddenCount ? `，其中 ${hiddenCount} 条已隐藏` : ''}。同一分组里的先后就是播放列表里的先后，支持同名聚合的播放器会把排在前面的当默认源。改动只对当前配置档「${escapeHtml(currentProfileName())}」生效。</p>
                 ${groups.map(([groupName, indexes]) => {
-                    const nameSorted = !!(myPlaylistConfig.groupSortMode && myPlaylistConfig.groupSortMode[groupName] === 'name');
+                    const autoSort = groupAutoSort(groupName);
+                    const nameSorted = !!autoSort;   // 按关键字 / 按名称自动排的组都不能手动调先后
                     const visible = indexes.filter(i => !lines[i].hidden);
                     return `
                         <div class="same-name-group">
-                            <div class="same-name-group-title">${escapeHtml(groupName)}${nameSorted && visible.length > 1 ? '<span>这个分组按名称自动排序，不能手动调先后</span>' : ''}</div>
+                            <div class="same-name-group-title">${escapeHtml(groupName)}${nameSorted && visible.length > 1 ? `<span>${autoSort === 'keyword' ? '这个分组按自动分组规则的关键字排序，不能手动调先后' : '这个分组按名称自动排序，不能手动调先后'}</span>` : ''}</div>
                             ${indexes.map(i => sameNameLineMarkup(lines[i], i, visible, nameSorted)).join('')}
                         </div>
                     `;
@@ -15144,15 +15377,14 @@ if(success){
             const line = sameNameLines[i];
             if (!line || line.hidden || !sameNameTarget) return;
             const group = (myPlaylistData || []).find(g => g.name === line.groupName);
-            if (!group || (myPlaylistConfig.groupSortMode || {})[group.name] === 'name') return;
+            if (!group || groupAutoSort(group.name)) return;
             const keyOf = channel => channelConfigKey(channel, group.name);
             const nameKey = sameNameTarget.nameKey;
             const isSameName = channel => !isSystemAnnouncementChannel(channel) && sameNameKey(channel.name) === nameKey;
             const next = reorderSameNameBlock(group.channels, isSameName, keyOf, line.key, dir);
             if (!next) return;
             group.channels = next;
-            if (!myPlaylistConfig.channelOrder) myPlaylistConfig.channelOrder = {};
-            myPlaylistConfig.channelOrder[group.name] = next.map(keyOf);
+            setGroupChannelOrder(group.name, next, keyOf);
             await saveMyPlaylistConfigAndReload(dir < 0 ? '已往前挪一位' : '已往后挪一位');
             renderSameNameSection();
         }
@@ -15648,8 +15880,7 @@ if(success){
             chans.splice(after ? to + 1 : to, 0, moved);
 
             // 持久化该显示分组的频道顺序（键为 原始分组::频道ID）
-            if (!myPlaylistConfig.channelOrder) myPlaylistConfig.channelOrder = {};
-            myPlaylistConfig.channelOrder[group.name] = chans.map(c => `${c.originalGroup}::${c.id}`);
+            setGroupChannelOrder(group.name, chans, c => `${c.originalGroup}::${c.id}`);
 
             renderMyPlaylist(); // 拖拽不涉及输入焦点，直接重渲染
 

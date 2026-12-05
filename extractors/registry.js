@@ -61,6 +61,9 @@
  *   channelHlsMode        string  可选；'proxy' 或 'relay'，在输出时覆盖频道缓存中的
  *                                 HLS 路由标记，适合整个平台统一要求代理的模块
  *   channelHlsModeForConfig(config) 可选；按当前生效配置返回 'proxy'/'relay'，覆盖上面的固定模式
+ *   compatRelay          boolean 可选；true 表示模块的 302 频道（${replace}/<ref>）在兼容版订阅
+ *                                 （?relay=1/2）里改写成 /relay/<ref>.m3u8，由本机取清单给不跟随
+ *                                 302 的播放器；默认不改写（有的 CDN 不让服务器取清单）
  *   relayProxyCompatible boolean 可选；true 表示模块的 relay 频道可被 `?relay=2`
  *                                 安全升级为全代理；默认不升级，避免破坏拒绝服务端分片的 CDN
  *   resolveBurstGuard     boolean 可选；true 表示播放请求经 utils/clientScanGuard.js 的客户端
@@ -92,7 +95,8 @@
  *                                 文本字段声明 headerValue: true，保存时去首尾空白、拦下非法字符。
  *                                 字段说明 hint 写一句话的字符串；三条以上要点写成字符串数组，
  *                                 后台按编号列表显示
- *   credentialCheck       object  要登录的模块（有 secret 字段或 browserLoginFlow）必需：
+ *   credentialCheck       object  要登录的模块（有 secret 字段或 browserLoginFlow，或像 YouTube 那样
+ *                                 单独导入账号文件）必需：
  *                                 { refresh: 刷新时检查凭证并报 meta.credentialRejected,
  *                                   playback: 播放时发现并经 credentialRejected(config) 上报,
  *                                   degrade: 一句话，凭证失效后播放怎么办 }。
@@ -240,7 +244,6 @@ import hbtv from './hbtv/index.js'
 import hkstv from './hkstv/index.js'
 import hnntv from './hnntv/index.js'
 import hntv from './hntv/index.js'
-import huyaLive from './huya-live/index.js'
 import ipanda from './ipanda/index.js'
 import jlntv from './jlntv/index.js'
 import jlntvScenic from './jlntv/scenic.js'
@@ -307,7 +310,6 @@ const MODULES = [
   bilibiliLive,
   douyinLive,
   youtubeLive,
-  huyaLive,
   douyuLive,
   websports,
   anhui,
@@ -434,6 +436,9 @@ export function validateModule(module) {
   }
   if (module.channelHlsModeForConfig != null && typeof module.channelHlsModeForConfig !== 'function') {
     throw new Error(`抓取模块 ${module.id} 的 channelHlsModeForConfig 必须是函数`)
+  }
+  if (module.compatRelay != null && typeof module.compatRelay !== 'boolean') {
+    throw new Error(`抓取模块 ${module.id} 的 compatRelay 必须是布尔值`)
   }
   if (module.relayProxyCompatible != null && typeof module.relayProxyCompatible !== 'boolean') {
     throw new Error(`抓取模块 ${module.id} 的 relayProxyCompatible 必须是布尔值`)
