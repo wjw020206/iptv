@@ -913,8 +913,9 @@ async function handleRequest(req, res) {
         // 抓取模块的源一律列出：总开关已退休，每个模块的启用状态由它自己的开关决定，
         // 而这份清单是「配置档 ↔ 源」的绑定用的，与模块此刻开没开无关
         //（关掉的模块不出频道，但绑定关系要留着，开回来才不用重设）。
+        // category / county 给配置档的「选源」弹窗分节；sourceEnabled 只用来标「未开启」，不影响绑定
         for (const s of getExtractorManager().listSourceIds()) {
-          sources.push({ id: s.id, name: s.name, type: 'extractor', sourceEnabled: true })
+          sources.push({ id: s.id, name: s.name, type: 'extractor', category: s.category, county: s.county, sourceEnabled: s.enabled !== false })
         }
         const profiles = listProfiles()
         const disabled = {}
@@ -935,9 +936,24 @@ async function handleRequest(req, res) {
       try {
         const data = JSON.parse(await readBody(req))
         const pid = (typeof data.profileId === 'string' && data.profileId) ? data.profileId : 'default'
-        const sid = typeof data.sourceId === 'string' ? data.sourceId.trim() : ''
+        // 两种写法：{ sourceId, enabled } 改一个（源表单里的勾选行）；
+        // { set: { 源id: true/false, ... } } 一次改一批（配置档的「选源」弹窗：全选 / 全不选后一次保存）
+        const changes = new Map()
+        if (data.set && typeof data.set === 'object' && !Array.isArray(data.set)) {
+          for (const [id, on] of Object.entries(data.set)) {
+            if (typeof on !== 'boolean') {
+              res.writeHead(400, { 'Content-Type': 'application/json;charset=UTF-8' });
+              res.end(JSON.stringify({ success: false, message: '开关值要是 true / false' }));
+              return
+            }
+            changes.set(String(id).trim(), on)
+          }
+        } else {
+          changes.set(typeof data.sourceId === 'string' ? data.sourceId.trim() : '', data.enabled !== false)
+        }
         // 格式校验：只接受已知形态的源 id（migu / bi: 内置 / ext: 外部 / xt: 抓取模块），防任意字符串入配置落盘
-        if (!/^(migu|bi:[\w.-]{1,64}|ext:[\w.-]{1,64}|xt:[\w.-]{1,64})$/.test(sid)) {
+        const badId = [...changes.keys()].find(sid => !/^(migu|bi:[\w.-]{1,64}|ext:[\w.-]{1,64}|xt:[\w.-]{1,64})$/.test(sid))
+        if (!changes.size || changes.size > 1000 || badId !== undefined) {
           res.writeHead(400, { 'Content-Type': 'application/json;charset=UTF-8' });
           res.end(JSON.stringify({ success: false, message: 'sourceId 无效' }));
           return
@@ -949,10 +965,9 @@ async function handleRequest(req, res) {
         }
         const cfg = readConfig(pid)
         let list = Array.isArray(cfg.disabledSources) ? cfg.disabledSources.slice() : []
-        if (data.enabled === false) {
-          if (!list.includes(sid)) list.push(sid)
-        } else {
-          list = list.filter(x => x !== sid)
+        for (const [sid, on] of changes) {
+          if (on) list = list.filter(x => x !== sid)
+          else if (!list.includes(sid)) list.push(sid)
         }
         if (list.length > 500) list = list.slice(-500)   // 上限兜底，防配置膨胀
         cfg.disabledSources = list
@@ -1477,6 +1492,11 @@ async function handleRequest(req, res) {
   const localMediaPath = routeUrl.split('?')[0]
   const localMediaModule = localRequestHandlerFor(localMediaPath)
   if (localMediaModule) {
+    if (localMediaModule.playbackRequiresEnabled && !getExtractorManager().isModuleEnabled(localMediaModule)) {
+      res.writeHead(404)
+      res.end()
+      return
+    }
     const local = await localMediaModule.handleLocalRequest({
       path: localMediaPath,
       // 带查询串的原始路由（弹幕接口要 ?cursor= / ?part=）；path 仍是去掉查询串的
@@ -1590,9 +1610,11 @@ async function handleRequest(req, res) {
     // 兼容版订阅（issue #98）：?relay=1 输出 /relay/<pid> 清单直出路径；?relay=2 输出
     // /proxy/<pid> 全代理路径（分片也经服务器转发）。其他取值按不开启处理。
     const relayParam = routeUrl.match(/[?&]relay=([12])(?:&|$)/)?.[1] || ''
+    // 回看兼容版（issue #265）：?catchup=shift 把咪咕回看模板换成 Kodi、IPTVnator 认的 shift 写法。其他取值按不开启处理
+    const catchupParam = /[?&]catchup=shift(?:&|$)/i.test(routeUrl) ? 'shift' : ''
     // 订阅拉取留痕（issue #98）：核心排查判据是「播放器拉订阅时带没带 ?relay=、是谁在拉」，
     // 此前这里零日志，App 二次拉订阅丢参数的场景完全无痕
-    printGrey(`订阅拉取: ${method} ${routeUrlPath}${relayParam ? `?relay=${relayParam}` : '（无 relay 参数）'}｜${clientOf(req).tag}`)
+    printGrey(`订阅拉取: ${method} ${routeUrlPath}${relayParam ? `?relay=${relayParam}` : '（无 relay 参数）'}${catchupParam ? `（catchup=${catchupParam}）` : ''}｜${clientOf(req).tag}`)
     // 节目单对所有人都是同一份文件，播放器接受 gzip 就给压缩过的（带上回看用的往日节目单后有 5 MB 多，
     // 压完一成不到）。压不了就走下面的老路原样发，不让节目单因为压缩取不到。
     if (routeUrlPath === "/playback.xml") {
@@ -1614,7 +1636,7 @@ async function handleRequest(req, res) {
     }
     const mergeParam = new URLSearchParams(routeUrl.split('?')[1] || '').get('mergeLines')
     const mergeLinesOverride = mergeParam === '1' ? true : mergeParam === '0' ? false : undefined
-    const interfaceObj = interfaceStr(routeUrlPath, headers, urlUserId, urlToken, effectiveProfile, accessPrefix, relayParam, mergeLinesOverride)
+    const interfaceObj = interfaceStr(routeUrlPath, headers, urlUserId, urlToken, effectiveProfile, accessPrefix, relayParam, catchupParam, mergeLinesOverride)
     if (interfaceObj.content == null) {
       interfaceObj.content = "获取失败"
     }

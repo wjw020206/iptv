@@ -88,6 +88,9 @@
  *                                 FLV resolve 须返回 validateMediaUrl 校验官方调度跳转。
  *   streamTypeForConfig(config) 可选；格式由用户选的模块（抖音）按生效配置返回 'hls'/'flv'。
  *                                 只给后台卡片的「占上行」判断用；播放时仍以 resolve 返回的 streamType 为准
+ *   forwardsMediaForConfig(config, ref) 可选；频道视频走模块自己的本机媒体路由（handleLocalRequest），
+ *                                 路由标记看不出来的，按生效配置和频道引用返回 true 表示这个频道的视频经
+ *                                 服务器转发（央视频的投屏台、会员频道）。同样只给「占上行」判断用
  *   capabilities.catchup boolean false 表示纯直播，不透传回看查询参数。没接官方回看的模块都要写 false，
  *                                 并给每个频道标 catchup:'none'（见下方频道字段）——订阅头带着咪咕的回看模板，
  *                                 不标的频道会继承它。目前只有咪咕不写；scripts/test-extractors.mjs「回看声明」守门
@@ -200,8 +203,10 @@
  *              之后（extractors/overseas）
  *   leading    可选 true，打头频道：排到所在分组的模块频道最前（多个时保持原顺序）。给并进
  *              别的模块先建好的分组、又该排第一的台用（市县台并进「山东-淄博」的淄博新闻综合）
- *   supplement 可选 true，补充频道：追加在同组所有模块频道之后，不决定分组位置
- *              （咪咕并进地区分组的频道，见 extractors/migu 的 MIGU_LOCAL_SUPPLEMENTS）
+ *   supplement 可选 true，补充频道：紧跟同组同名（或 sameAs 指的）模块频道，没有就追加在同组
+ *              所有模块频道之后，不决定分组位置（咪咕并进地区分组的频道，见 extractors/migu）
+ *   sameAs     可选，同组另一模块里同台频道的台名（只配 supplement 用）：紧跟那台输出，体育/少儿/
+ *              教育组归并时也按它认同台（咪咕与地方官方同台的备用线路，见 MIGU_LOCAL_DUPLICATES）
  *   supersedesFeatured 可选 true，模块接手了精选频道（IPTV.m3u）里的这台：同组同名的精选频道条目
  *              在输出时收掉（精选列表的条目留给没升级的部署；channelMerger.dropSupersededFeatured）
  *
@@ -209,6 +214,7 @@
  * `xt:` 这个前缀格式是注册表层的事，模块不该知道。
  */
 import bilibiliLive from './bilibili-live/index.js'
+import huyaLive from './huya-live/index.js'
 import douyinLive from './douyin-live/index.js'
 import youtubeLive from './youtube-live/index.js'
 import asianLive from './asian-live/index.js'
@@ -309,6 +315,7 @@ const MODULES = [
   asianLive,
   bilibiliLive,
   douyinLive,
+  huyaLive,
   youtubeLive,
   douyuLive,
   websports,
@@ -436,6 +443,9 @@ export function validateModule(module) {
   }
   if (module.channelHlsModeForConfig != null && typeof module.channelHlsModeForConfig !== 'function') {
     throw new Error(`抓取模块 ${module.id} 的 channelHlsModeForConfig 必须是函数`)
+  }
+  if (module.forwardsMediaForConfig != null && typeof module.forwardsMediaForConfig !== 'function') {
+    throw new Error(`抓取模块 ${module.id} 的 forwardsMediaForConfig 必须是函数`)
   }
   if (module.compatRelay != null && typeof module.compatRelay !== 'boolean') {
     throw new Error(`抓取模块 ${module.id} 的 compatRelay 必须是布尔值`)

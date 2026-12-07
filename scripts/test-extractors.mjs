@@ -26,6 +26,7 @@ import { listModules, getModule, sourceIdOf, resolverFor, validateModule, proxyM
 import { domainSuffix, hostCoveredBy } from '../utils/outboundProxy.js'
 import { secretHint } from '../utils/secretHint.js'
 import { proxyHostsOf } from '../extractors/overseas/index.js'
+import { buildChannels as yspChannels } from '../extractors/yangshipin/channels.js'
 import { clearUrlCache, channel as playbackChannel } from '../utils/appUtils.js'
 import { qualityFrom } from '../utils/qualityOverride.js'
 import {
@@ -1035,6 +1036,21 @@ try {
     assert.equal(flvDefault.getState().modules.find(m => m.id === 'douyin-live').mediaForwarding.kind, 'all', '抖音默认 FLV 由本机转发')
   })
 
+  check('★ 央视频「占上行」按投屏设置数：会员频道总算，投屏台随设置，「不用投屏」时超高清三台不算', () => {
+    const ok = { status: 'ok', lastSuccessAt: Date.now(), consecutiveFailures: 0 }
+    const forwardingFor = uhdSource => newManager(undefined, {
+      enabled: true,
+      modules: { yangshipin: { enabled: true, ...(uhdSource ? { config: { uhdSource } } : {}) } },
+      masterSwitchRetired: true,
+    }, { modules: { yangshipin: { groups: [{ name: '央视频', dataList: yspChannels() }], health: ok } } })
+      .getState().modules.find(m => m.id === 'yangshipin').mediaForwarding
+    // 73 台 = 63 个公开 + 10 个会员
+    assert.deepEqual(forwardingFor(undefined), { kind: 'some', forwarded: 13, total: 73 }, '默认：超高清三台 + 会员十台')
+    assert.deepEqual(forwardingFor('cast'), { kind: 'some', forwarded: 13, total: 73 })
+    assert.deepEqual(forwardingFor('all'), { kind: 'some', forwarded: 36, total: 73 }, '26 台投屏 + 会员十台')
+    assert.deepEqual(forwardingFor('main'), { kind: 'some', forwarded: 10, total: 73 }, '不用投屏：只剩会员十台')
+  })
+
   check('★ 要登录的模块都声明凭证失效怎么办，并能让后台提醒中心知道（ADD-CHANNELS.md「登录凭证」）', () => {
     // 凭证一定会过期：能降级就降级接着播，播不了的频道照留，两种都必须让后台提醒中心知道。
     // 新加的模块只要有 secret 字段或浏览器登录，就会被这里拦下来要求补齐。
@@ -1739,6 +1755,44 @@ try {
     const fallback = manager.getValidChannels()
     assert.deepEqual(fallback.map(group => group.name), ['江苏', '辽宁', '上海'])
     assert.deepEqual(fallback[2].dataList.map(channel => channel.deferredRef), ['651632657', '617290047'])
+  })
+
+  // 2026-12-06：与地方官方同台的咪咕频道作备用线路，紧跟同台官方频道（台名不改，靠 sameAs 认）
+  check('输出：补充频道紧跟同台官方频道（按 sameAs 或完全同名认），组里没有同台的就排组尾', () => {
+    const manager = newManager()
+    manager.cache.modules.migu = {
+      groups: [{ name: '江苏', dataList: [
+        { name: '财富天下', deferredRef: '956923159' },
+        { name: '江苏城市频道', deferredRef: '626064714', supplement: true, sameAs: '江苏城市' },
+        { name: '体育休闲频道', deferredRef: '626064707', supplement: true, sameAs: '江苏体育休闲' },
+        { name: '南京十八频道', deferredRef: '838151753', supplement: true, sameAs: '南京十八·生活' },
+        { name: '江苏教育', deferredRef: '628008321', supplement: true },     // 没标 sameAs、同名
+        { name: '泰州新闻综合', deferredRef: '639731818', supplement: true }, // 官方没有
+      ] }],
+      health: { status: 'ok' },
+    }
+    manager.cache.modules.jstv = {
+      groups: [{ name: '江苏', dataList: [
+        { name: '江苏卫视', deferredRef: 'jstv-1' },
+        { name: '江苏城市', deferredRef: 'jstv-2' },
+        { name: '江苏体育休闲', deferredRef: 'jstv-3' },
+        { name: '江苏教育', deferredRef: 'jstv-4' },
+      ] }],
+      health: { status: 'ok' },
+    }
+    const jiangsu = manager.getValidChannels().find(group => group.name === '江苏').dataList
+    assert.deepEqual(jiangsu.map(channel => `${channel.name}|${channel.sourceId}`), [
+      '财富天下|migu',
+      '江苏卫视|xt:jstv',
+      '江苏城市|xt:jstv',
+      '江苏城市频道|migu',
+      '江苏体育休闲|xt:jstv',
+      '体育休闲频道|migu',
+      '江苏教育|xt:jstv',
+      '江苏教育|migu',
+      '南京十八频道|migu',
+      '泰州新闻综合|migu',
+    ], '南京官方模块没开：南京十八频道排组尾')
   })
 
   check('输出：打头频道排到同组模块频道最前，多个时保持原顺序，不改变分组位置', () => {

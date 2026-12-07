@@ -40,9 +40,8 @@ const CACHE_FILE = 'extractor-cache.json'
 // 旧配置 / 旧备份里它的开关、缓存和告警状态不带到新模块。
 // 「高校与场馆」整类（inst-*，含 10-27 先撤的佳士得）2026-11-02 下线，代码在分支
 // backup/institution-2026-11-02，按前缀清。
-// 虎牙直播 2026-12-01 下线（播一会儿就断，没修好），代码在分支 backup/huya-2026-12-01。
 // 加载或导入旧备份时同步清掉这些模块的配置、频道缓存与告警状态。
-const RETIRED_MODULE_IDS = ['beidou', 'jiangmen', 'huya-live']
+const RETIRED_MODULE_IDS = ['beidou', 'jiangmen']
 const isRetiredModule = id => RETIRED_MODULE_IDS.includes(id) || id.startsWith('inst-')
 
 // 单个模块一轮的墙钟上限。模块内部也该自己设超时，这层是兜底——外部源那边
@@ -357,6 +356,7 @@ function channelHlsModeOf(module, config) {
  * 缓存里有多少个频道的视频经服务器转发（后台卡片的「占上行」）：外网观看时占服务器所在网络的上行，
  * 每多一位观众多一份。判定照写盘与播放：有 deferredRef 的频道才会写成本机地址，其中 FLV 由本机整条转发，
  * HLS 按平台路由或频道自己的 proxyHls 写成 /proxy/（清单与分片全转发）；/relay/ 只转清单、直链与 302 不经过服务器。
+ * 视频走模块自己本机媒体路由的（央视频投屏台、会员频道），由模块的 forwardsMediaForConfig 按设置认领。
  * 只读缓存、不打上游。播放时才定的少数情况（抖音拿不到 FLV 改 HLS）不在这里。
  * 还没抓到过频道的（关着、没开过）只能看模块级声明：FLV 或平台路由是 proxy 的算全部转发，
  * 按频道各自声明 proxyHls 的要等抓过一轮才知道。
@@ -375,7 +375,8 @@ function mediaForwardingOf(module, config, groups) {
       if (!channel?.name) continue
       total++
       if (channel.deferredRef == null) continue
-      if (flv || hlsMode === 'proxy' || (hlsMode !== 'relay' && channel.proxyHls === true)) forwarded++
+      if (flv || hlsMode === 'proxy' || (hlsMode !== 'relay' && channel.proxyHls === true)
+        || module.forwardsMediaForConfig?.(config, channel.deferredRef) === true) forwarded++
     }
   }
   if (!total) return { kind: flv || hlsMode === 'proxy' ? 'all' : '', forwarded, total }
@@ -1420,7 +1421,13 @@ class ExtractorManager {
     }
     for (const { name, entry } of supplements) {
       if (!groupMap.has(name)) groupMap.set(name, { name, dataList: [] })
-      groupMap.get(name).dataList.push(entry)
+      const list = groupMap.get(name).dataList
+      // 补充频道紧跟同台官方频道（同台已有备用线路时排在它们后面）：同台按 sameAs 认（咪咕与地方官方
+      // 同台、台名不同的备用线路），没标 sameAs 的按台名完全相同认。组里没有同台的就照常排组尾
+      const sameStation = entry.sameAs || entry.name
+      const anchor = list.findLastIndex(channel => channel.name === sameStation || channel.sameAs === sameStation)
+      if (anchor >= 0) list.splice(anchor + 1, 0, entry)
+      else list.push(entry)
     }
     // 打头频道（channel.leading，如市县台并进「山东-淄博」的淄博新闻综合）排到组内最前：
     // 地市分组由区县台模块先建好（定地市顺序），市台却来自后面的模块，照常追加会落到组尾
@@ -1461,10 +1468,18 @@ class ExtractorManager {
    * 刻意**不**按 isModuleEnabled 过滤：这份清单是「配置档 ↔ 源」的绑定用的，
    * 与模块此刻开没开无关——关掉的模块不出频道，但绑定行要留在矩阵里，
    * 开回来才不用重设（app.js /api/source-profiles 的注释是同一句话）。
+   * category / county 给配置档的「选源」弹窗按源管理的分类分节；enabled 只用来在那里标「未开启」。
    */
   listSourceIds() {
     return listModules()
-      .map(module => ({ id: module.sourceId || sourceIdOf(module.id), name: module.name, type: 'extractor' }))
+      .map(module => ({
+        id: module.sourceId || sourceIdOf(module.id),
+        name: module.name,
+        type: 'extractor',
+        category: module.category || 'standard',
+        county: module.county === true,
+        enabled: this.isModuleEnabled(module),
+      }))
   }
 }
 
