@@ -38,8 +38,8 @@ import { getAlertsAPI, getAlertTracker, postAlertsAPI } from "./utils/alerts.js"
 import { getNotifyAPI, postNotifyAPI, getNotifier } from "./utils/notify.js";
 import { mergeChannelGroups } from './utils/multiLinePlaylist.js';
 import { cosSync } from "./utils/cosSync.js";
-import { getAliasesAPI, setAliasRuleAPI, removeAliasRuleAPI } from "./utils/aliasesAPI.js";
-import { getGroupRulesAPI, setGroupRuleAPI, removeGroupRuleAPI, moveGroupRuleAPI } from "./utils/groupRulesAPI.js";
+import { getAliasesAPI, setAliasRuleAPI, removeAliasRuleAPI, toggleAliasRuleAPI } from "./utils/aliasesAPI.js";
+import { getGroupRulesAPI, setGroupRuleAPI, removeGroupRuleAPI, moveGroupRuleAPI, toggleGroupRuleAPI } from "./utils/groupRulesAPI.js";
 import { getNameSuffixAPI, setNameSuffixAPI, previewNameSuffixes } from "./utils/nameSuffixAPI.js";
 import { getSystemConfigAPI, saveSystemConfigAPI, testProxyAPI } from "./utils/systemConfigAPI.js";
 import { exportConfigAPI, importConfigAPI } from "./utils/configBackupAPI.js";
@@ -763,6 +763,7 @@ async function handleRequest(req, res) {
         switch (data.action) {
           case 'setRule': result = setAliasRuleAPI(data.canonical, data.aliases); break
           case 'removeRule': result = removeAliasRuleAPI(data.canonical); break
+          case 'toggleRule': result = toggleAliasRuleAPI(data.canonical, data.enabled); break
           default: result = { success: false, message: '未知操作' }
         }
         res.writeHead(result.success ? 200 : 500, { 'Content-Type': 'application/json;charset=UTF-8' });
@@ -790,6 +791,7 @@ async function handleRequest(req, res) {
           case 'setRule': result = setGroupRuleAPI(data.group, data.keywords, data.sortByKeywords, data.groupKeywords); break
           case 'removeRule': result = removeGroupRuleAPI(data.group); break
           case 'moveRule': result = moveGroupRuleAPI(data.group, data.direction); break
+          case 'toggleRule': result = toggleGroupRuleAPI(data.group, data.enabled); break
           default: result = { success: false, message: '未知操作' }
         }
         res.writeHead(result.success ? 200 : 500, { 'Content-Type': 'application/json;charset=UTF-8' });
