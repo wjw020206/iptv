@@ -4,7 +4,7 @@ import { proxyRefFor, serverRelayRef } from "./customSourceProxy.js";
 import { readFileSync } from "./fileUtil.js";
 import { dataPath } from "./paths.js";
 import { host, pass, enableTvgNormalize, enableDisplayNameUnify } from "../config.js";
-import { printDebug, printGreen, printGrey, printRed, printYellow } from "./colorOut.js";
+import { printDebug, printGreen, printGrey, printYellow } from "./colorOut.js";
 import { readConfig, parseInterfaceTxt, extinfName, applyConfig, generateM3u8, generateTxt } from "./playlistConfig.js";
 import { getKeywordGroupRules } from "./groupRulesAPI.js";
 import { getNameSuffixRules } from "./nameSuffixAPI.js";
@@ -296,9 +296,8 @@ function interfaceStr(url, headers, urlUserId, urlToken, profile, accessPrefix, 
       result.content = rewriteCustomPlaylistUrls(String(result.content), relay)
     }
   } catch (error) {
-    printRed("文件获取失败")
-    console.log(error)
-    return result
+    // 由 HTTP 入口按启动进度区分首次生成和实际读取失败。
+    return { ...result, error }
   }
   if (url == "/playback.xml") {
     return result
@@ -561,7 +560,10 @@ async function channel(url, urlUserId, urlToken, client, request = {}) {
   // 会把 puData / ddCalcu 里的原始字符重新编码，签名当场失效。
   // 拼之前先整理（issue #265）：没展开的模板丢掉、Unix 时间戳换成北京时间 playbackbegin/playbackend
   if (params != "" && module.capabilities?.catchup == null) {
-    const catchup = normalizeCatchupParams(params)
+    // 模块可选钩子 resolveCatchupEnd(pid, 开始秒)：播放器没给结束时间时，按节目单补这档节目的结束
+    const catchup = normalizeCatchupParams(params, Date.now(), {
+      resolveEnd: module.resolveCatchupEnd ? start => module.resolveCatchupEnd(pid, start) : undefined,
+    })
     if (catchup.dropped.length > 0) {
       printYellow(`回看参数 ${catchup.dropped.join('、')} 是没展开的模板，播放器不认这种写法，按直播播放；`
         + `Kodi、IPTVnator 请改用订阅地址 /interface.m3u?catchup=shift｜${client?.tag || '未知客户端'}`)
