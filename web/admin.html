@@ -3482,6 +3482,12 @@
         .external-instant-block { padding: 14px 20px; border-top-color: var(--ui-line); background: var(--ui-surface); }
         .external-instant-block > label, .external-field label { color: var(--ui-text-secondary); }
         .form-hint { color: var(--ui-muted); }
+        /* 订阅卡片「自带节目单」提示：地址是订阅文件里写的，可能很长，允许折行 */
+        .sub-epg-hint { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--ui-line); border-radius: 8px; background: var(--ui-surface-soft); font-size: 12px; line-height: 1.6; color: var(--ui-text-secondary); }
+        .sub-epg-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+        .sub-epg-url { min-width: 0; word-break: break-all; color: var(--ui-muted); }
+        .sub-epg-row .btn { flex-shrink: 0; }
+        .sub-epg-added { flex-shrink: 0; white-space: nowrap; font-weight: 600; color: var(--ui-text); }
         .external-detail .mode-switcher { padding: 8px 12px; background: var(--ui-surface); }
         .external-detail .mode-switch-btn { border-radius: 6px; }
         .external-detail .mode-switch-btn.active { border-color: var(--ui-selected-bg); background: var(--ui-selected-bg); color: var(--ui-selected-text); box-shadow: none; }
@@ -5145,12 +5151,27 @@
                         <div class="system-config-item">
                             <label class="sys-check-label">
                                 <input type="checkbox" id="sysEnableDisplayNameUnify" onchange="setSaveDirty('sysconfig')">
-                                统一频道显示名（合并不同源的同台命名）
+                                统一频道显示名（同一个台的不同写法改成同一个名字）
                             </label>
-                            <div class="system-config-hint">开启后，把不同订阅源里同一个台的不同写法（如 <code>CCTV1</code> / <code>CCTV-1</code> / <code>CCTV1综合</code>）<strong>按内置规则自动统一成同一个显示名</strong>（CCTV 系列、清晰度后缀等已内置）。<ol class="hint-list">
+                            <div class="system-config-hint">开启后，订阅源里同一个台的不同写法（如 <code>CCTV1</code> / <code>CCTV-1</code> / <code>CCTV1 高清</code>）<strong>都改成节目单里的标准名</strong>（如 <code>CCTV1综合</code>）。<ol class="hint-list">
                                 <li>默认关。</li>
+                                <li>只改名字，不会把几条线路合成一条；名字一样后，按名字合并线路的播放器会把它们合成一个台。</li>
+                                <li>只认节目单里有的台，主要是央视和卫视。内置频道大多本来就是标准名，只用内置源时开不开差别很小。</li>
+                                <li>4K、8K 线路只改成带 4K、8K 的标准名，高清线路不会被改成 4K。</li>
                                 <li>手动重命名优先级更高。</li>
-                                <li>规则兜不住的写法，到「频道别名」标签里加规则。</li>
+                                <li>认不出的写法，到「频道别名」标签里加规则；只是多了后缀的，用那里的「去掉名称后缀」。</li>
+                            </ol></div>
+                        </div>
+                        <div class="system-config-item">
+                            <label class="sys-check-label">
+                                <input type="checkbox" id="sysEnableTvgNormalize" onchange="setSaveDirty('sysconfig')">
+                                规整 tvg-id / tvg-name（匹配节目单）
+                            </label>
+                            <div class="system-config-hint">开启后，订阅里各个源的 <code>tvg-id</code> / <code>tvg-name</code> 统一成节目单里的标准名（如 <code>CCTV-1</code> 写成 <code>CCTV1综合</code>），不同源的同一个台都能对上节目单。<ol class="hint-list">
+                                <li>默认开。</li>
+                                <li>只改这两个属性，不改频道显示名（显示名由「统一频道显示名」管）。</li>
+                                <li>关掉后保留源里的原名，自己用外部节目单或播放器自带节目单时可以关；本项目节目单有些台会对不上。</li>
+                                <li>改了之后会在后台完整更新一次，几分钟后播放列表和节目单一起换好。</li>
                             </ol></div>
                         </div>
                         <div class="system-config-item">
@@ -5433,7 +5454,7 @@
                                 <strong>当前版本</strong>
                             </div>
                             <div class="about-version-body">
-                                <span id="versionText">v5.27.0</span>
+                                <span id="versionText">v5.31.0</span>
                                 <button class="btn btn-sm" onclick="checkUpdate()" id="checkUpdateBtn">检查更新</button>
                             </div>
                             <div id="updateInfo" class="about-update-info" style="display: none;"></div>
@@ -7982,6 +8003,7 @@
         function renderEpgSources() {
             renderAlerts();   // EPG 源的失败 / 停用老源提醒
             renderOfficialEpgModules();
+            refreshSubscriptionEpgHint();   // 订阅卡片上「加到 / 已在 EPG 聚合」跟着源清单走
             const box = document.getElementById('epgSourceList');
             if (!box) return;
             const cb = document.getElementById('epgEnabled');
@@ -10631,6 +10653,7 @@
                             <div class="form-hint">选择文件或粘贴内容后，点下方「导入并保存」即可解析入库；本地导入不发起网络请求</div>
                             `}
                             ${channelInfo}${fetchFailInfo}
+                            ${subscriptionEpgHint(index, source)}
                         </div>
                         <div class="external-field">
                             <label>User-Agent（可选）</label>
@@ -11140,6 +11163,75 @@
         // 或标成不支持回看。字段与频道同名（catchup / catchupDays / catchupSource），
         // 合并规则在服务端 utils/channelCatchup.js 的 withSourceCatchup。
         const SOURCE_CATCHUP_EXAMPLE = '&playseek=${(b)yyyyMMddHHmmss}-${(e)yyyyMMddHHmmss}';
+        // ===== 订阅自带的节目单地址 =====
+        // 服务端导入订阅时从文件头（x-tvg-url）认出来、记在 source.epgUrls。这里只提示，不自动用：
+        // 这类地址失效、停更的不少，点了「加到 EPG 聚合」才成为节目单来源。
+        // 地址是第三方文件里写的——显示一律转义；按钮只传下标，不把地址拼进 onclick。
+        function subscriptionEpgUrls(source) {
+            return Array.isArray(source && source.epgUrls)
+                ? source.epgUrls.filter(u => typeof u === 'string' && /^https?:\/\//i.test(u))
+                : [];
+        }
+
+        function subscriptionEpgHint(index, source) {
+            const urls = subscriptionEpgUrls(source);
+            if (!urls.length) return '';
+            const added = new Set((epgConfig.sources || []).map(s => String((s && s.url) || '').trim()));
+            const rows = urls.map((url, j) => `
+                                <div class="sub-epg-row">
+                                    <span class="sub-epg-url">${escapeHtml(url)}</span>
+                                    ${added.has(url)
+                                        ? '<span class="sub-epg-added">\u2713 已在 EPG 聚合</span>'
+                                        : `<button type="button" class="btn btn-sm" onclick="addSubscriptionEpg(${index}, ${j})">加到 EPG 聚合</button>`}
+                                </div>`).join('');
+            return `<div class="sub-epg-hint" data-src-index="${index}">这个订阅自带节目单。加到「EPG 聚合」后，还没有节目单的频道会按频道名用它来补。${rows}
+                            </div>`;
+        }
+
+        // EPG 源增删之后（renderEpgSources 里调），把眼前这张订阅卡片上的「加到 / 已在 EPG 聚合」改过来。
+        // 只换提示这一块，不整张重画——重画会打断正在填的输入框
+        function refreshSubscriptionEpgHint() {
+            const el = document.querySelector('.sub-epg-hint');
+            if (!el) return;
+            const index = Number(el.dataset.srcIndex);
+            const source = externalConfig.sources[index];
+            const html = source && source.mode === 'subscription' ? subscriptionEpgHint(index, source) : '';
+            if (html) el.outerHTML = html; else el.remove();
+        }
+
+        async function addSubscriptionEpg(index, j) {
+            const source = externalConfig.sources[index];
+            const url = subscriptionEpgUrls(source)[j];
+            if (!url) return;
+            // 名字跟着订阅走，源列表里一眼看得出是哪来的；重名就在后面加序号
+            const base = `${String(source.name || '').trim() || '订阅'} 节目单`;
+            const taken = new Set((epgConfig.sources || []).map(s => s && s.name));
+            let name = base;
+            for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
+            let r;
+            try {
+                r = await epgPost({ action: 'add', source: { name, url } });
+            } catch (e) {
+                showStatus(`加到 EPG 聚合失败: ${e.message}`, 'error');
+                return;
+            }
+            if (!r.success) {
+                // 多半是页面上的 EPG 源清单旧了（地址其实已经加过）：重新拉一次，卡片上的按钮跟着改过来
+                showStatus(r.message === '该地址已存在' ? '这个地址已经在 EPG 聚合里了' : (r.message || '加到 EPG 聚合失败'), 'error');
+                loadEpgSources();
+                return;
+            }
+            epgConfig = r.data;
+            renderEpgSources();
+            if (epgConfig.enabled === false) {
+                showStatus('已加到 EPG 聚合，但外部 EPG 聚合现在是关着的：到「设置 → EPG 聚合」勾上「启用外部 EPG 聚合」才会生效', 'info', 8000);
+                return;
+            }
+            const now = await showConfirm('现在就刷新节目单吗？后台会完整更新一轮，大约几十秒到几分钟。点「取消」则等下次自动更新时生效。', '已加到 EPG 聚合');
+            if (now) refreshEpgNow();
+            else showStatus('已加到 EPG 聚合，下次更新生效', 'success');
+        }
+
         function sourceCatchupField(index, source) {
             const off = source.catchup === 'none';
             const issue = sourceCatchupTemplateIssue(source.catchupSource);
@@ -11251,6 +11343,10 @@
                 source.m3u8Url = '';
                 source.lastUpdated = null;
                 delete source.radioPageHeaders;
+            }
+            // 订阅地址 / 内容换了，上次认出的自带节目单地址就不作数了，重新导入时服务端会再认一遍
+            if ((field === 'subscriptionUrl' || field === 'subscriptionContent') && source[field] !== value) {
+                delete source.epgUrls;
             }
             source[field] = value;
             // 只写了页面副本，服务端还不知道 —— 标记「欠按保存」。
@@ -11694,6 +11790,7 @@
             document.getElementById('sysAdminPath').value = systemConfig.adminPath || 'admin';
             document.getElementById('sysProgramInterval').value = systemConfig.programInfoUpdateInterval || '8';
             document.getElementById('sysEnableDisplayNameUnify').checked = systemConfig.enableDisplayNameUnify === true;
+            document.getElementById('sysEnableTvgNormalize').checked = systemConfig.enableTvgNormalize !== false;
             document.getElementById('sysCctvLogoStyle').value = ['dark', 'light', 'blue'].includes(systemConfig.cctvLogoStyle) ? systemConfig.cctvLogoStyle : 'dark';
             document.getElementById('sysProxy').value = systemConfig.proxy || '';
             document.getElementById('sysProxyEnvHint').hidden = !systemConfig.proxyEnvFallback;
@@ -12187,6 +12284,7 @@ if(success){
                     adminPath: adminPathInput,
                     programInfoUpdateInterval: String(intervalHours),
                     enableDisplayNameUnify: document.getElementById('sysEnableDisplayNameUnify').checked,
+                    enableTvgNormalize: document.getElementById('sysEnableTvgNormalize').checked,
                     cctvLogoStyle: document.getElementById('sysCctvLogoStyle').value
                 };
 

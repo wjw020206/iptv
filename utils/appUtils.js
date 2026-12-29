@@ -434,6 +434,15 @@ function interfaceStr(url, headers, urlUserId, urlToken, profile, accessPrefix, 
     }
   }
 
+  // 保留缓存中的房间身份和后台 HLS 预览地址，仅在分发普通版 M3U / TXT 时切换。
+  // 显式带画质等参数的旧 HLS 入口仍按原方式处理。
+  if (!relay && String(result.content).includes('/relay/huya-') && getModuleConfig('huya-live').format !== 'hls') {
+    result.content = String(result.content).replace(
+      /(^|,)\$\{replace\}\/relay\/(huya-[a-z0-9_-]{1,64})\.m3u8(?=[ \t]*\r?$)/gim,
+      '$1${replace}/$2.flv',
+    )
+  }
+
   // 回看兼容版订阅（?catchup=shift，issue #265）：给不认 ${(b)…} 模板的 Kodi、IPTVnator，
   // 咪咕模板换成 SIPTV 式 shift + 天数，播放器拼回来的 Unix 时间戳由 channel() 换成北京时间。
   // 第三方订阅自带的模板、none 不动；默认订阅不受影响。
@@ -441,14 +450,14 @@ function interfaceStr(url, headers, urlUserId, urlToken, profile, accessPrefix, 
 
   if (url !== '/txt') result.content = phoenixCatchup(result.content, catchupMode === 'shift')
 
-  // 剥离内部属性 source-ids（源归属）与 identity-url（频道身份）后再输出给播放器：
+  // 剥离内部属性 source-ids（源归属）与 identity-url / identity-ref（频道身份）后再输出给播放器：
   // 覆盖两条路径——原始 interface.txt 直出 与 applyConfig 重生成（generateM3u8 不写该属性，正则兜底无副作用）
   // 值里不许有空白：真正的源归属（migu / ext:<id> / bi:<id> / xt:<id>，分号分隔）从不含空白，
   // 放宽成 [^"]* 的话，第三方属性值里伪造的 ` source-ids=` 能跨到下一个属性。
   // 必须先展开占位符再剥离：反过来的话，第三方地址行 / #EXTVLCOPT 里可以写
   // `${re source-ids="x"place}`，剥掉中间一段正好拼出 `${replace}`，紧接着被换成带访问密码 /
   // 令牌的本机地址发给第三方——汇总时只拦得住字面量（见 replaceToken.js）。
-  result.content = `${result.content}`.replaceAll("${replace}", replaceHost).replace(/ (?:source-ids|identity-url)="[^"\s]*"/g, "");
+  result.content = `${result.content}`.replaceAll("${replace}", replaceHost).replace(/ (?:source-ids|identity-url|identity-ref)="[^"\s]*"/g, "");
 
   // 原始缓存直出和配置档重生成都在这里处理；TXT 没有 M3U 选项，EPG 已提前返回。
   if (url !== '/txt') {
@@ -577,7 +586,7 @@ async function channel(url, urlUserId, urlToken, client, request = {}) {
   result.playURL = playURL
   // 仅在 /proxy/ 全代理链里消费；普通 302/relay 不会执行平台分片变换。
   result.segmentTransform = resolved.segmentTransform
-  // 平台要求的上游请求头只在服务端清单/分片代理链消费，不下发给客户端。
+  // 平台要求的上游请求头只在服务端媒体转发时消费，不下发给客户端。
   result.upstreamHeaders = resolved.upstreamHeaders
   // 个别平台要求每一条子清单/分片路径分别签名；仅全代理登记上游地址时调用。
   result.upstreamUrlTransform = resolved.upstreamUrlTransform
@@ -593,6 +602,7 @@ async function channel(url, urlUserId, urlToken, client, request = {}) {
   result.upstreamFamily = resolved.upstreamFamily === 4 || resolved.upstreamFamily === 6 ? resolved.upstreamFamily : undefined
   result.streamType = resolved.streamType || module.streamType || 'hls'
   result.validateMediaUrl = resolved.validateMediaUrl
+  result.flvOptions = resolved.flvOptions
   return result
 }
 

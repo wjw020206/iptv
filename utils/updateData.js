@@ -24,6 +24,7 @@ import { dataPath } from "./paths.js"
 import { readMiguTokenState, markMiguTokenRefreshed, MIGU_TOKEN_REFRESH_INTERVAL_MS } from "./miguTokenState.js"
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs"
 import { announcementM3uEntry, announcementTxtEntry } from "./announcement.js"
+import { migrateRefIdentityConfigs } from "./playlistConfig.js"
 import miguDanmaku from "../extractors/migu/danmaku.js"
 import { cosSync } from './cosSync.js'
 
@@ -552,8 +553,13 @@ async function updateTV(hours, options = {}) {
       const identityUrl = isExtractor
         ? channelItem.identityUrl
         : (isExternal && claimsCustomProxyRef(channelItem.proxyRef) ? channelItem.url : '')
-      const identityAttr = identityUrl
-        ? ` identity-url="${encodeURIComponent(identityUrl)}"` : ''
+      // 直播间频道（模块声明 refIdentity）只按房间引用认，不带频道名：名字是直播间标题，主播随时改，
+      // 带名字的话用户的移分组、隐藏、改名、排序每改一次标题就失配一次（见 playlistConfig.buildChannelId）
+      const identityRef = isExtractor && channelItem.refIdentity === true && channelItem.deferredRef != null
+        ? String(channelItem.deferredRef) : ''
+      const identityAttr = (identityUrl
+        ? ` identity-url="${encodeURIComponent(identityUrl)}"` : '')
+        + (identityRef ? ` identity-ref="${encodeURIComponent(identityRef)}"` : '')
 
       // 频道级播放选项：防盗链源要靠 #EXTVLCOPT 把 Referer 等带给播放器，
       // 必须夹在 EXTINF 和播放地址之间。无 opts 时为空串，输出与之前逐字节一致。
@@ -697,12 +703,27 @@ function restorePEFromCache(label) {
   }
 }
 
-async function updatePE(hours) {
+// 赛事行的回看声明，两种都在行内写明：
+//  - 已结束的比赛是完整点播（清单带 ENDLIST），本来就能拖进度。继承订阅头的咪咕回看模板，
+//    播放器会当成可回看的直播处理，而点播忽略回看参数、每次都从头给；
+//  - 没结束的照旧用咪咕模板往回看。不能靠继承：有的播放器会把上一行的 none 带到后面没写的行上
+//    （见 createCatchupRenderer）。
+// 按这场比赛是否结束分，不按分组：「体育-今天」里也有已经结束的比赛。
+const REPLAY_CATCHUP_ATTRS = renderCatchupAttrs({ catchup: 'none' })
+const LIVE_CATCHUP_ATTRS = renderCatchupAttrs(HEADER_CATCHUP)
+
+/**
+ * 抓体育赛事，追加到已生成的播放列表。
+ * @param {Number} hours 更新小时数
+ * @param {Object} [options]
+ * @param {Function} [options.fetchJson] 取 JSON 的函数，失败返回 undefined；测试用它换成离线数据
+ */
+export async function updatePE(hours, { fetchJson = fetchUrl } = {}) {
 
   const date = new Date()
   const start = date.getTime()
   // 获取PE数据
-  const datas = await fetchUrl("http://v0-sc.miguvideo.com/vms-match/v6/staticcache/basic/match-list/normal-match-list/0/all/default/1/miguvideo")
+  const datas = await fetchJson("http://v0-sc.miguvideo.com/vms-match/v6/staticcache/basic/match-list/normal-match-list/0/all/default/1/miguvideo")
 
   // 空值守卫：utils/net.js 的 fetchUrl 失败时返回 undefined 而不抛，所以不判的话
   // 上面那句「获取成功」照打，然后在循环里 datas.body?.days[i] 才炸——`?.` 挡不住
@@ -766,7 +787,7 @@ async function updatePE(hours) {
         // 侥幸成立——一旦 fetchUrl 的失败约定变了，异常会从这里逃出两层 for、逃出
         // updatePE，导致本轮体育频道整批丢失且 pe-cache 不更新。行为与之前逐字节相同，
         // 只是不再依赖那个巧合。
-        const peResult = await fetchUrl(`https://vms-sc.miguvideo.com/vms-match/v6/staticcache/basic/basic-data/${data.mgdbId}/miguvideo`)
+        const peResult = await fetchJson(`https://vms-sc.miguvideo.com/vms-match/v6/staticcache/basic/basic-data/${data.mgdbId}/miguvideo`)
         // fetchUrl 失败时返回 undefined 而不抛；明确报出来，别让日志里只剩一句「reading 'body'」。
         // 「接口回了 JSON 但没有 body」（下架 / 改 ID 的场次回 410）是数据侧的拒绝，不是无响应，
         // 分开说，别让人去查网络
@@ -777,7 +798,7 @@ async function updatePE(hours) {
         }
         // 比赛已结束
         if (peResult.body.endTime < Date.now()) {
-          const replayResult = await fetchUrl(`http://app-sc.miguvideo.com/vms-match/v5/staticcache/basic/all-view-list/${data.mgdbId}/2/miguvideo`)
+          const replayResult = await fetchJson(`http://app-sc.miguvideo.com/vms-match/v5/staticcache/basic/all-view-list/${data.mgdbId}/2/miguvideo`)
           // `?.` 必须加在 replayResult 上而不是 .body 之后：回放接口一抖动，
           // replayResult 就是 undefined，原写法在这里直接抛，导致下面那段
           // 「回落到 peResult.body.multiPlayList.replayList」的兜底永远走不到，
@@ -806,7 +827,7 @@ async function updatePE(hours) {
                 foreignTokenSkipped++
                 continue
               }
-              const m3uLine = `#EXTINF:-1 tvg-id="${pkInfoTitle}" tvg-name="${competitionDesc}" tvg-logo="${data.competitionLogo}" source-ids="migu" group-title="体育-${relativeDate}",${competitionDesc}\n\${replace}/${replay.pID}\n`
+              const m3uLine = `#EXTINF:-1 tvg-id="${pkInfoTitle}" tvg-name="${competitionDesc}" tvg-logo="${data.competitionLogo}" source-ids="migu"${REPLAY_CATCHUP_ATTRS} group-title="体育-${relativeDate}",${competitionDesc}\n\${replace}/${replay.pID}\n`
               const txtLine = `${competitionDesc},\${replace}/${replay.pID}\n`
               // 写入赛事
               appendFileSync(interfacePath, m3uLine)
@@ -827,7 +848,7 @@ async function updatePE(hours) {
             foreignTokenSkipped++
             continue
           }
-          const m3uLine = `#EXTINF:-1 tvg-id="${pkInfoTitle}" tvg-name="${competitionDesc}" tvg-logo="${data.competitionLogo}" source-ids="migu" group-title="体育-${relativeDate}",${competitionDesc}\n\${replace}/${live.pID}\n`
+          const m3uLine = `#EXTINF:-1 tvg-id="${pkInfoTitle}" tvg-name="${competitionDesc}" tvg-logo="${data.competitionLogo}" source-ids="migu"${LIVE_CATCHUP_ATTRS} group-title="体育-${relativeDate}",${competitionDesc}\n\${replace}/${live.pID}\n`
           const txtLine = `${competitionDesc},\${replace}/${live.pID}\n`
           // 聊天室 ID 只在 basic-data 里有；没有的场次（少数无聊天室的转播）就不带弹幕
           if (peResult.body.roomId) {
@@ -881,12 +902,19 @@ async function updatePE(hours) {
  */
 async function runUpdate(hours, options = {}) {
   const { regenerateOnly = false } = options
+  // 上一轮的频道列表：直播间频道改按房间认之后，旧配置要按它把当时名字算出的频道 ID 迁过来
+  let previousPlaylist = ''
+  try {
+    if (existsSync(dataPath('interface.txt'))) previousPlaylist = readFileSync(dataPath('interface.txt'), 'utf-8')
+  } catch { /* 读不到就只按本轮的名字迁 */ }
   const generated = await updateTV(hours, options)
 
   // updateTV 因 0 频道（网络不可达）已保留旧文件并跳过生成 → 不再追加 PE，避免污染旧文件
   if (generated === false) {
     return
   }
+  // 紧跟在新列表落盘之后、赛事追加之前：越早迁，播放列表按新 ID 认不出旧设置的空档越短
+  migrateRefIdentityConfigs(previousPlaylist)
 
   if (!enableMigu) {
     // 咪咕已禁用：体育赛事为纯咪咕 API，整体跳过；也不回填 pe-cache，避免分发指向失效 pID 的旧赛事

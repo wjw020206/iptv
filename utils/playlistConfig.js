@@ -4,7 +4,7 @@ import { writeJsonFileSync } from "./fileUtil.js"
 import { dataPath } from "./paths.js"
 import { printBlue, printGreen, printYellow, printRed } from "./colorOut.js"
 import { enableTvgNormalize, enableDisplayNameUnify, externalLogoBase } from "../config.js"
-import { getCanonicalMap, normalizeKey, getPlaybackStatusLookup } from "./channelNormalize.js"
+import { getCanonicalMap, getDisplayNameLookup, normalizeKey, getPlaybackStatusLookup } from "./channelNormalize.js"
 import { getKeywordGroupRules, getKeywordSortGroups, matchGroupByRules, matchSourceGroupByRules, sortChannelsByKeywords } from "./groupRulesAPI.js"
 import { getNameSuffixRules, stripNameSuffixes } from "./nameSuffixAPI.js"
 import { normalizeHiddenRules, matchHiddenRule, createKeepFilter } from "./hiddenRules.js"
@@ -146,9 +146,13 @@ const DEFAULT_CONFIG = {
 
 // 时效 / 签名参数的剥离（issue #123）在 urlIdentity.js：自定义源经代理转发的频道引用也按它算，见 customSourceProxy.js
 
-export function buildChannelId({ groupName, channelName, tvgName, url }) {
+export function buildChannelId({ groupName, channelName, tvgName, url, identityRef }) {
   const system = systemChannelByUrl(url)
   if (system) return system.tvgId
+  // 直播间频道（写盘带 identity-ref）只按房间引用认：名字是直播间标题，主播随时改，开播 / 未开播
+  // 也换名，算进主键的话用户的移分组、隐藏、改名、排序每改一次标题就全对不上。形态和下面咪咕式
+  // 单段占位地址一致（就是 ref 本身），模块哪天改成 302 直出，ID 也不用再变
+  if (identityRef) return identityRef
   if (!url) {
     return createHash('sha1')
       .update(`${groupName}\n${channelName}\n${tvgName || ''}`)
@@ -242,7 +246,8 @@ export function parseInterfaceTxt({ forTxt = false, content, withStatus = true }
     const canonicalMap = withStatus && enableTvgNormalize ? getCanonicalMap() : null
 
     let currentGroup = null
-    
+    const seenIdentityRefs = new Set()
+
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim()
       
@@ -274,13 +279,18 @@ export function parseInterfaceTxt({ forTxt = false, content, withStatus = true }
           // 内部目录可声明迁移前的地址作为身份依据；真实播放仍使用下面的 url。
           let identityUrl = ''
           try { identityUrl = decodeURIComponent(line.match(/ identity-url="([^"\s]*)"/)?.[1] || '') } catch { /* 忽略坏属性 */ }
-          const channelId = buildChannelId({
-            groupName,
-            channelName,
-            tvgName,
-            url: identityUrl || url
-          })
-          
+          let identityRef = ''
+          // 只在属性段里找（同 radio）：第三方订阅的频道名里写一段 identity-ref="…" 不能冒充直播间
+          try { identityRef = decodeURIComponent(line.slice(0, line.length - channelName.length).match(/ identity-ref="([^"\s]*)"/)?.[1] || '') } catch { /* 忽略坏属性 */ }
+          // 同一分组里同一个 ref 出现两次时退回老算法：两条同 ID 会在 applyConfig 的 channelMap
+          // 里互相覆盖、播放列表静默少一个频道，比设置失配更糟
+          if (identityRef && seenIdentityRefs.has(`${groupName}::${identityRef}`)) identityRef = ''
+          if (identityRef) seenIdentityRefs.add(`${groupName}::${identityRef}`)
+          const legacyIdentity = { groupName, channelName, tvgName, url: identityUrl || url }
+          const channelId = buildChannelId({ ...legacyIdentity, identityRef })
+          // 改按房间认之前（带名字）的 ID：每轮更新后据此把配置档里的旧记录迁到新 ID，见 migrateRefIdentityConfigs
+          const legacyId = identityRef ? buildChannelId(legacyIdentity) : ''
+
           if (!groups[groupName]) {
             groups[groupName] = []
           }
@@ -303,6 +313,7 @@ export function parseInterfaceTxt({ forTxt = false, content, withStatus = true }
             // 改写成本机入口前的原地址（自定义源开了「经网络代理转发」/ 最高画质起播等）。后台按原地址
             // 认频道的地方要用它——失效检测报的是原地址，拿去对 url 一个都对不上。没改写过的不带该字段
             ...(identityUrl ? { identityUrl } : {}),
+            ...(legacyId && legacyId !== channelId ? { legacyId } : {}),
             originalGroup: groupName,
             // 源归属（issue #29/#68 按档过滤）：来自哪些源（migu / bi:<id> / ext:<id>，去重并集）。
             // 分号分隔（见 updateData 写入处）；旧数据无该属性 → 空数组=不过滤。
@@ -500,6 +511,7 @@ export function applyConfig(groups, config, { hiddenCustomGroups = null } = {}) 
 
     // EPG 名称规整（#39）/ 统一显示名（#56）共用「归一 key → 规范名」映射；构建一次循环内复用，getCanonicalMap 内部按文件 mtime 缓存
     const canonicalMap = (enableTvgNormalize || enableDisplayNameUnify) ? getCanonicalMap() : null
+    const unifyDisplayName = enableDisplayNameUnify ? getDisplayNameLookup() : null
 
     // 遍历所有频道
     channelMap.forEach((channel, key) => {
@@ -585,16 +597,20 @@ export function applyConfig(groups, config, { hiddenCustomGroups = null } = {}) 
       // 让异构外部源频道也能匹配上节目单。
       // 统一显示名（issue #56）：开关开启且未手动重命名时，把显示名也归一到规范名，
       // 让不同源「CCTV1 / CCTV-1 / CCTV1综合」按规则批量统一成同一个名字。
+      // 显示名比节目单配对严一档（getDisplayNameLookup）：节目单把「湖南卫视」配到「湖南卫视4K」没问题，
+      // 显示名照这么改就成了高清线路叫 4K；tvg-name 比不上时还会再拿显示名比一次。
       if (canonicalMap) {
-        const canonical = canonicalMap.get(normalizeKey(channel.tvgName || channel.name))
-        if (canonical) {
-          if (enableTvgNormalize) {
+        const sourceTvgName = channel.tvgName   // 下面规整会改 tvgName，显示名要按源里的比
+        if (enableTvgNormalize) {
+          const canonical = canonicalMap.get(normalizeKey(channel.tvgName || channel.name))
+          if (canonical) {
             channel.tvgId = canonical
             channel.tvgName = canonical
           }
-          if (enableDisplayNameUnify && !renamedName) {
-            channel.name = canonical
-          }
+        }
+        if (unifyDisplayName && !renamedName) {
+          const unified = unifyDisplayName(channel.name, sourceTvgName)
+          if (unified) channel.name = unified
         }
       }
 
@@ -962,6 +978,103 @@ export function deleteProfile(id) {
     printYellow(`配置档已从列表移除，但删除其文件失败: ${error.message}`)
   }
   return { success: true }
+}
+
+// ---- 直播间频道改按房间认之后，把旧配置里带名字的频道 ID 迁过来 ----
+
+/**
+ * 旧频道键 → 新频道键（都是「原始分组::频道ID」），只收写盘带 identity-ref 的直播间频道：
+ *  - 本轮列表里各条按当前名字算出的旧 ID（parseInterfaceTxt 给的 legacyId）；
+ *  - 上一轮列表里同分组、同地址那条的 ID。升级后头一轮，上一轮还是旧版本写的、ID 带着当时的名字，
+ *    用户照着那个标题存的设置都记在它名下——本轮主播刚好改了标题的，也靠它接上。
+ * 地址里就是房间引用（${replace}/relay/<ref>.m3u8 等），同分组同地址就是同一间房。
+ */
+export function refIdentityKeyMoves(groups, previousGroups = []) {
+  const moves = new Map()
+  const keyByAddress = new Map()
+  for (const group of groups || []) {
+    for (const channel of group.channels || []) {
+      if (!channel.legacyId) continue
+      const key = `${group.name}::${channel.id}`
+      moves.set(`${group.name}::${channel.legacyId}`, key)
+      keyByAddress.set(`${group.name}\n${channel.url}`, key)
+    }
+  }
+  for (const group of previousGroups || []) {
+    for (const channel of group.channels || []) {
+      const key = keyByAddress.get(`${group.name}\n${channel.url}`)
+      const oldKey = `${group.name}::${channel.id}`
+      if (key && oldKey !== key && !moves.has(oldKey)) moves.set(oldKey, key)
+    }
+  }
+  return moves
+}
+
+/**
+ * 按 moves 改写一份配置里记频道键的五张表（就地修改），返回改了几条。
+ * 新键已经有记录的（升级后用户又设过）以新的为准，旧的直接丢掉；列表去重、保持原先后。
+ */
+export function migrateChannelKeys(config, moves) {
+  if (!config || !moves?.size) return 0
+  let moved = 0
+  const renameKeys = map => {
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return
+    for (const [oldKey, newKey] of moves) {
+      if (!Object.hasOwn(map, oldKey)) continue
+      if (!Object.hasOwn(map, newKey)) map[newKey] = map[oldKey]
+      delete map[oldKey]
+      moved++
+    }
+  }
+  const renameList = list => {
+    if (!list.some(key => moves.has(key))) return list
+    const seen = new Set()
+    const out = []
+    for (const key of list) {
+      const next = moves.get(key) ?? key
+      if (next !== key) moved++
+      if (seen.has(next)) continue
+      seen.add(next)
+      out.push(next)
+    }
+    return out
+  }
+  renameKeys(config.channelGroupMap)
+  renameKeys(config.channelRenameMap)
+  if (Array.isArray(config.hiddenChannels)) config.hiddenChannels = renameList(config.hiddenChannels)
+  for (const [group, list] of Object.entries(config.channelOrder || {})) {
+    if (Array.isArray(list)) config.channelOrder[group] = renameList(list)
+  }
+  for (const names of Object.values(config.channelOrderNames || {})) renameKeys(names)
+  return moved
+}
+
+/**
+ * 每轮更新写完 interface.txt 后调用（updateData.runUpdate）：各配置档里还按旧 ID 记的直播间频道设置
+ * 改记到新 ID 上并存盘。没有要迁的就什么都不写；同步执行，不会和后台保存配置交错。
+ * @param {string} previousContent 本轮更新之前的 interface.txt 正文，没有则空串
+ * @returns {number} 一共迁了几条
+ */
+export function migrateRefIdentityConfigs(previousContent = '') {
+  try {
+    const groups = parseInterfaceTxt({ withStatus: false })
+    if (!groups.some(group => group.channels.some(channel => channel.legacyId))) return 0
+    const previousGroups = previousContent ? parseInterfaceTxt({ content: previousContent, withStatus: false }) : []
+    const moves = refIdentityKeyMoves(groups, previousGroups)
+    let total = 0
+    for (const profile of listProfiles()) {
+      if (!existsSync(configPath(profile.id))) continue
+      const config = readConfig(profile.id)
+      const moved = migrateChannelKeys(config, moves)
+      if (!moved || saveConfig(profile.id, config).success === false) continue
+      total += moved
+      printGreen(`配置档「${profile.name || profile.id}」：${moved} 条直播间频道设置改按房间号记，主播改标题也不会再丢`)
+    }
+    return total
+  } catch (error) {
+    printYellow(`直播间频道设置迁移失败（下一轮更新再试）: ${error.message}`)
+    return 0
+  }
 }
 
 // 导出 isGroupDeleted 供管理后台API使用
