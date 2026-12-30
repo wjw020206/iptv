@@ -23,6 +23,30 @@ iqiyi-vod
 hongguo-vod
 iqiyi-sports
 data
+# 本机直接运行产生的配置、订阅及缓存，远程部署使用目标机的数据目录
+system-config.json
+external-sources.json
+epg-sources.json
+users.json
+interface.txt
+interfaceTXT.txt
+playback.xml
+my-playlist-config*.json
+my-playlist-profiles.json
+built-in-sources-cache.json
+built-in-sources-remote.json
+extractors.json
+extractors.json.corrupt
+extractor-cache.json
+alerts-state.json
+notify-channels.json
+notify-state.json
+pe-cache.json
+migu-danmaku-rooms.json*
+epg-cache
+logo-index.json
+logos
+logo-cache
 **/.runtime
 # Python bytecode and local device/browser state are runtime data.
 **/__pycache__
