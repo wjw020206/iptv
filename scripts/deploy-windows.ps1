@@ -48,6 +48,10 @@ services:
       mport: "1905"
     volumes:
       - ./data:/iptv/data
+      - ysp-profile:/iptv/data/yangshipin/chrome-profile
+
+volumes:
+  ysp-profile:
 "@
     New-Item -Path $composeFile -ItemType File -Value $yaml | Out-Null
 }
