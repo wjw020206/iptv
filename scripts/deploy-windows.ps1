@@ -29,12 +29,12 @@ $composeFile = $files | ForEach-Object { Join-Path $dir $_ } |
     Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
 if (!$composeFile) {
     if ($Settings.action -eq 'check') {
-        Write-Output "首次部署将在 $dir 创建 compose.yaml，端口 1905。"
+        Write-Output "首次部署将在 $dir 创建 docker-compose.yaml，端口 1905。"
         return
     }
     [IO.Directory]::CreateDirectory($dir) | Out-Null
     [IO.Directory]::CreateDirectory((Join-Path $dir 'data')) | Out-Null
-    $composeFile = Join-Path $dir 'compose.yaml'
+    $composeFile = Join-Path $dir 'docker-compose.yaml'
     $yaml = @"
 services:
   '${service}':

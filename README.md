@@ -206,7 +206,7 @@ iPTV 的重点不只是一份静态频道表，而是一套可独立开关、可
 
 ### 1. 创建配置文件
 
-创建 `docker-compose.yml`：
+创建 `docker-compose.yaml`：
 
 ```yaml
 services:
@@ -231,7 +231,7 @@ services:
 docker compose up -d
 ```
 
-升级时进到 `docker-compose.yml` 所在的文件夹执行（不在这个文件夹会报 `no configuration file provided: not found`，旧版报 `Can't find a suitable configuration file`）：
+升级时进到 `docker-compose.yaml` 所在的文件夹执行（不在这个文件夹会报 `no configuration file provided: not found`，旧版报 `Can't find a suitable configuration file`）：
 
 ```bash
 docker compose pull && docker compose up -d
